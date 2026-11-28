@@ -1,0 +1,73 @@
+# Tests — Minuteur
+
+Tous les tests sont exécutés **localement** sur la machine de développement (Windows 11 + WSL Ubuntu).
+Il n'y a pas d'intégration continue.
+
+## 1. Règle de sécurité
+
+> **Aucun test automatique, aucune vérification faite par l'agent ne doit exécuter une vraie action
+> d'alimentation** (extinction, redémarrage, veille, veille prolongée, verrouillage, fermeture de session).
+
+- Les tests utilisent un `FakeRunner` qui enregistre les commandes sans les lancer.
+- Les essais de bout en bout de l'application se font avec `--dry-run`.
+- Les essais réels d'alimentation sont réservés à l'utilisateur (section 4).
+- Les scripts exécutés pendant les tests sont créés dans un dossier temporaire et sont inoffensifs.
+
+## 2. Environnements
+
+### Windows (PowerShell, à la racine du dépôt)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
+```
+
+### Linux (WSL Ubuntu)
+
+L'environnement virtuel est créé **dans le système de fichiers Linux** (pas dans `/mnt/c`) pour éviter tout
+conflit avec le `.venv` Windows.
+
+```powershell
+wsl -d Ubuntu -- bash -lc "python3 -m venv ~/.venvs/minuteur && ~/.venvs/minuteur/bin/pip install -e '/mnt/c/Users/kriby/Documents/GitHub/Minuteur[dev]'"
+wsl -d Ubuntu -- bash -lc "cd /mnt/c/Users/kriby/Documents/GitHub/Minuteur && ~/.venvs/minuteur/bin/python -m pytest"
+```
+
+État constaté le 2026-11-28 : WSL Ubuntu fournit Python 3.12.3 ; l'environnement `~/.venvs/minuteur` est
+créé et la suite y passe. **Tkinter n'y est pas installé** : les tests marqués `gui` y seront ignorés tant que
+l'utilisateur n'a pas lancé `sudo apt install python3-tk` dans Ubuntu.
+
+Si `python3 -m venv` échoue (paquet `python3-venv` absent) ou si Python < 3.11, le signaler à l'utilisateur :
+l'installation de paquets système demande son mot de passe `sudo`.
+
+## 3. Stratégie
+
+| Niveau | Cible | Moyen |
+|---|---|---|
+| Unitaire | `core` | Horloge factice avancée à la main ; chaque transition, chaque transition invalide. |
+| Unitaire | `system` | Les deux backends sont testés sur les deux OS (ils ne font que produire des listes d'arguments). |
+| Unitaire | `actions`, `storage` | `FakeRunner`, `tmp_path`, variable `MINUTEUR_HOME`. |
+| Intégration | `app.controller` | Scénarios complets : démarrer → modifier → échéance → grâce → exécution simulée. |
+| Intégration | script réel | Script temporaire `.bat` (Windows) / `.sh` (Linux) lancé par `SubprocessRunner` ; tests marqués `windows` / `linux`. |
+| Interface | présentateur GUI, CLI | Sans écran. Les tests ouvrant une fenêtre sont marqués `gui` et ignorés sans affichage. |
+
+Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
+
+## 4. Recette manuelle (réservée à l'utilisateur)
+
+À dérouler sur chaque OS avant une version. Enregistrer tout travail en cours au préalable.
+
+| # | Essai | Attendu | Windows | Linux |
+|---|---|---|---|---|
+| 1 | Minuteur 10 s, simulation, extinction | Décompte, grâce, « simulation » dans le journal | ☐ | ☐ |
+| 2 | Annuler pendant le décompte | Aucune action | ☐ | ☐ |
+| 3 | Annuler pendant le délai de grâce | Aucune action | ☐ | ☐ |
+| 4 | Pause, reprise, +5 min, changement d'action | Affichage et échéance cohérents | ☐ | ☐ |
+| 5 | Script d'exemple (`examples/`) | Script exécuté, code de retour dans l'historique | ☐ | ☐ |
+| 6 | Verrouiller la session | Session verrouillée | ☐ | ☐ |
+| 7 | Mettre en veille | Veille effective | ☐ | ☐ |
+| 8 | Redémarrer | Redémarrage | ☐ | ☐ |
+| 9 | Éteindre | Extinction | ☐ | ☐ |
+| 10 | Fermer l'application minuteur actif, la rouvrir | Reprise proposée | ☐ | ☐ |

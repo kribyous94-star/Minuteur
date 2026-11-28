@@ -1,0 +1,201 @@
+# Architecture — Minuteur
+
+## 1. Choix techniques
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Langage | Python ≥ 3.11 | Présent sur la machine de développement et sur toute distribution Linux ; même code sur les deux OS. |
+| Interface graphique | Tkinter | Bibliothèque standard : aucune dépendance, fonctionne sous Windows et Linux. |
+| Ligne de commande | `argparse` | Bibliothèque standard. |
+| Persistance | Fichiers JSON | Lisibles, suffisants pour des réglages, un état et un historique. |
+| Tests / qualité | pytest, pytest-cov, ruff | Dépendances de développement uniquement. |
+| Distribution | PyInstaller | Un exécutable par OS, sans Python installé chez l'utilisateur. |
+
+## 2. Principe directeur
+
+La logique est séparée en couches. **Seule la couche `system` connaît l'OS, seul `runner` lance des
+processus, seule `ui` connaît Tkinter.** Tout le reste est du Python pur, testable sans horloge réelle, sans
+écran et sans risque d'éteindre la machine.
+
+```mermaid
+flowchart TD
+    GUI[ui.gui — Tkinter] --> CTRL
+    CLI[ui.cli — argparse] --> CTRL
+    CTRL[app.controller — TimerController] --> TIMER[core.timer — machine à états]
+    CTRL --> ACT[actions — Shutdown, RunScript, Notify…]
+    CTRL --> STORE[storage — réglages, état, historique]
+    TIMER --> CLOCK[core.clock — horloge injectable]
+    ACT --> SYS[system — backend Windows / Linux]
+    ACT --> RUN[system.runner — exécution des commandes]
+```
+
+Règle de dépendance : les flèches ne vont que vers le bas. `core` n'importe rien d'autre du projet.
+
+## 3. Arborescence
+
+```
+Minuteur/
+├── CLAUDE.md                  règles permanentes pour l'agent de développement
+├── README.md
+├── CHANGELOG.md
+├── pyproject.toml
+├── docs/
+│   ├── CAHIER_DES_CHARGES.md
+│   ├── ARCHITECTURE.md
+│   ├── ROADMAP.md             phases et avancement (cases à cocher)
+│   ├── TESTS.md               stratégie de test + recette manuelle
+│   └── PROMPT_DEVELOPPEMENT.md
+├── examples/                  scripts inoffensifs pour les essais
+├── src/minuteur/
+│   ├── __main__.py            point d'entrée : GUI par défaut, CLI si sous-commande
+│   ├── core/
+│   │   ├── durations.py       analyse de « 1h30 », « 01:30:00 », « 23:30 » ; formatage
+│   │   ├── clock.py           Clock (protocole), SystemClock
+│   │   └── timer.py           Timer, TimerState, événements
+│   ├── actions/
+│   │   ├── base.py            Action (protocole), ActionResult, registre
+│   │   ├── power.py           Shutdown, Reboot, Sleep, Hibernate, Lock, Logout
+│   │   ├── script.py          RunScript
+│   │   └── notify.py          Notify
+│   ├── system/
+│   │   ├── base.py            SystemBackend (protocole), get_backend()
+│   │   ├── windows.py         WindowsBackend
+│   │   ├── linux.py           LinuxBackend
+│   │   └── runner.py          CommandRunner, SubprocessRunner, DryRunRunner
+│   ├── storage/
+│   │   ├── paths.py           dossiers de données selon l'OS
+│   │   ├── settings.py        réglages + préréglages
+│   │   ├── state.py           état du minuteur actif (reprise)
+│   │   └── history.py         historique
+│   ├── app/
+│   │   ├── controller.py      TimerController : orchestre tout, sans interface
+│   │   ├── logging_setup.py   journal avec rotation
+│   │   └── i18n.py            textes de l'interface (français)
+│   └── ui/
+│       ├── gui/               fenêtre principale, dialogue de grâce
+│       └── cli.py
+└── tests/                     miroir de src/minuteur
+```
+
+## 4. Le minuteur (`core.timer`)
+
+Machine à états pure : pas de fil d'exécution, pas d'entrée/sortie, pas de `time.sleep`. L'appelant fournit
+une horloge et appelle `tick()` régulièrement (Tkinter : `root.after(200, …)` ; CLI : boucle).
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> RUNNING: start(durée | heure cible)
+    RUNNING --> PAUSED: pause()
+    PAUSED --> RUNNING: resume()
+    RUNNING --> GRACE: échéance atteinte
+    GRACE --> RUNNING: postpone(+n min)
+    GRACE --> FIRED: fin du délai de grâce / fire_now()
+    RUNNING --> CANCELLED: cancel()
+    PAUSED --> CANCELLED: cancel()
+    GRACE --> CANCELLED: cancel()
+    FIRED --> [*]
+    CANCELLED --> [*]
+```
+
+Décisions :
+
+- **L'échéance est une heure absolue** (UTC, « aware »). Le temps restant est recalculé à chaque `tick()` :
+  `restant = échéance − maintenant`. Pas de décrémentation d'un compteur, donc pas de dérive, et une mise en
+  veille de la machine est naturellement prise en compte (F-27).
+- **Pause** : on mémorise le temps restant ; à la reprise, `échéance = maintenant + restant`.
+- **Modification** (`add(delta)`, `set_remaining(d)`) : possible en `RUNNING` et `PAUSED` ; le temps restant
+  ne peut pas devenir négatif (plancher à 0 → passage en `GRACE` au prochain `tick`).
+- **Délai de grâce** de durée 0 : `RUNNING → FIRED` directement.
+- `tick()` renvoie la liste des **événements** survenus (`WarningReached(5 min)`, `GraceStarted`, `Fired`…)
+  que le contrôleur traduit en notifications et en exécution d'action. Le `Timer` n'exécute jamais rien
+  lui-même.
+- Toute transition invalide lève `InvalidTransition`.
+
+## 5. Les actions (`actions`)
+
+```python
+class Action(Protocol):
+    id: str                 # « shutdown », « run_script »…
+    destructive: bool       # True → délai de grâce imposé
+    def validate(self, backend: SystemBackend) -> list[str]: ...   # erreurs lisibles, [] si OK
+    def execute(self, backend: SystemBackend, runner: CommandRunner) -> ActionResult: ...
+    def to_dict(self) -> dict: ...                                  # persistance
+```
+
+- Un **registre** associe `id` → classe, pour reconstruire une action depuis le JSON (état, préréglages).
+- Les actions d'alimentation demandent la commande au backend puis la confient au runner.
+- `RunScript(path, args, cwd, timeout)` vérifie l'existence du fichier et l'extension autorisée par le
+  backend, capture la sortie et le code de retour.
+
+## 6. La couche système (`system`)
+
+`SystemBackend` renvoie des **listes d'arguments** ; il ne lance rien. Il est donc testable sur n'importe
+quel OS (on peut tester `LinuxBackend` sous Windows).
+
+| Action | Windows | Linux |
+|---|---|---|
+| Éteindre | `shutdown /s /t 0` | `systemctl poweroff` |
+| Redémarrer | `shutdown /r /t 0` | `systemctl reboot` |
+| Veille | `rundll32 powrprof.dll,SetSuspendState 0,1,0` ¹ | `systemctl suspend` |
+| Veille prolongée | `shutdown /h` | `systemctl hibernate` |
+| Verrouiller | `rundll32 user32.dll,LockWorkStation` | `loginctl lock-session` |
+| Fermer la session | `shutdown /l` | `loginctl terminate-session $XDG_SESSION_ID` |
+| Script | `cmd.exe /c <fichier.bat>` | fichier exécutable : direct ; sinon `sh <fichier.sh>` |
+
+¹ Met en veille prolongée si celle-ci est activée ; comportement à vérifier et documenter en phase 2.
+
+Autres responsabilités du backend : extensions de script autorisées, disponibilité d'une action
+(`is_available(action_id)`), dossier de données, notification système, mise au premier plan.
+
+`CommandRunner` est le **seul** endroit qui appelle `subprocess` :
+
+- `SubprocessRunner` : exécution réelle (`shell=False`, délai maximal, capture de sortie) ;
+- `DryRunRunner` : journalise la commande et renvoie un succès ;
+- `FakeRunner` (dans `tests/`) : enregistre les appels pour les assertions.
+
+## 7. Persistance (`storage`)
+
+| Fichier | Contenu |
+|---|---|
+| `settings.json` | délai de grâce, avertissements, son, thème, préréglages, dernier minuteur |
+| `state.json` | minuteur actif : état, échéance UTC, restant si en pause, action sérialisée |
+| `history.jsonl` | une ligne par minuteur terminé |
+| `minuteur.log` | journal avec rotation |
+
+Emplacement : `%APPDATA%\Minuteur` (Windows), `$XDG_CONFIG_HOME/minuteur` ou `~/.config/minuteur` (Linux),
+surchargeable par la variable `MINUTEUR_HOME` (utilisée par les tests).
+
+Écriture atomique (fichier temporaire + `os.replace`). Chaque fichier porte un champ `version` ; un fichier
+illisible est renommé en `.corrompu` et remplacé par les valeurs par défaut.
+
+## 8. Contrôleur (`app.controller`)
+
+`TimerController` est l'unique point d'entrée des interfaces :
+
+```
+start(spec, action, dry_run) · pause() · resume() · cancel() · add(delta) · set_remaining(d)
+change_action(action) · postpone(delta) · fire_now() · tick() -> list[événements] · snapshot()
+```
+
+À chaque changement il met à jour `state.json` ; à `Fired` il exécute l'action dans un **fil dédié** (un
+script peut être long) puis écrit l'historique. Les interfaces ne font qu'afficher `snapshot()` et relayer
+les clics.
+
+Au lancement, `restore()` relit `state.json` et applique F-26.
+
+## 9. Interfaces (`ui`)
+
+- **GUI** : la vue Tkinter ne contient aucune règle métier. Tout ce qui se calcule (texte du temps restant,
+  boutons actifs selon l'état) vit dans un *présentateur* testable sans écran. Les tests qui ouvrent une
+  vraie fenêtre sont marqués `@pytest.mark.gui` et ignorés sans affichage disponible.
+- **CLI** : le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule. Code de sortie : `0`
+  action exécutée, `1` erreur, `2` usage, `130` annulé.
+
+## 10. Conventions
+
+- Identifiants de code en **anglais**, docstrings, commentaires, documentation et textes d'interface en
+  **français**.
+- Annotations de type partout ; `dataclasses` gelées pour les valeurs.
+- Aucune chaîne d'interface en dur hors de `app/i18n.py`.
+- Heures : toujours `datetime` « aware » en UTC en interne ; conversion en heure locale à l'affichage.

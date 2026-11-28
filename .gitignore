@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Tests et qualité
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Distribution
+build/
+dist/
+*.spec
+
+# Éditeurs et système
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Données locales de l'application et de l'agent
+*.log
+.claude/settings.local.json
