@@ -53,6 +53,7 @@ class MainWindow:
         self.grace_dialog: GraceDialog | None = None
         self.message_dialog: MessageDialog | None = None
         self.closed = False
+        self._drawn: tuple[object, ...] | None = None
         self._after_id: str | None = None
         choices, self._unavailable = presenter.action_choices(controller.backend)
         self._choices = {choice.label: choice.action_id for choice in choices}
@@ -126,10 +127,10 @@ class MainWindow:
             ttk.Label(body, text=text, wraplength=440).grid(
                 row=12, column=0, columnspan=3, sticky="w"
             )
-        self.dry_run_box = ttk.Checkbutton(body, text=i18n.tr("ui.dry_run"), variable=self.dry_run)
+        self.dry_run_box = ttk.Checkbutton(
+            body, text=i18n.tr("ui.dry_run"), variable=self.dry_run, command=self.toggle_dry_run
+        )
         self.dry_run_box.grid(row=13, column=0, columnspan=3, sticky="w", pady=4)
-        if self.controller.force_dry_run:
-            self.dry_run_box.state(["disabled"])
 
         main_buttons = ttk.Frame(body)
         main_buttons.grid(row=14, column=0, columnspan=3, pady=6)
@@ -336,6 +337,20 @@ class MainWindow:
 
         self._run(command)
 
+    def toggle_dry_run(self) -> None:
+        """La case s'applique tout de suite au minuteur en cours : jamais de fausse simulation."""
+        snapshot = self.controller.snapshot()
+        if not snapshot.active or snapshot.action is None:
+            return
+
+        def command() -> None:
+            try:
+                self.controller.change_action(snapshot.action, self.dry_run.get())
+            finally:
+                self.dry_run.set(self.controller.snapshot().dry_run)
+
+        self._run(command)
+
     def change_action(self) -> None:
         self._run(lambda: self.controller.change_action(self._read_action(), self.dry_run.get()))
 
@@ -434,6 +449,14 @@ class MainWindow:
     def refresh(self) -> None:
         snapshot = self.controller.snapshot()
         view = presenter.present(snapshot, self._now())
+        # L'affichage change une fois par seconde : ne redessiner qu'alors (NF-04).
+        drawn = (view, self.controller.settings.last is not None)
+        if drawn != self._drawn:
+            self._drawn = drawn
+            self._draw(view, snapshot)
+        self._sync_grace_dialog(view, snapshot)
+
+    def _draw(self, view: presenter.ViewModel, snapshot: Snapshot) -> None:
         self.time_label.configure(text=view.time_text)
         self.status_label.configure(text=view.status_text)
         self.deadline_label.configure(text=view.deadline_text)
@@ -455,9 +478,15 @@ class MainWindow:
             (self.change_button, view.can_adjust),
             *((button, view.can_adjust) for button in self.adjust_buttons.values()),
         ]
+        # La simulation ne se modifie ni pendant le délai de grâce, ni si elle est imposée.
+        enabled.append(
+            (
+                self.dry_run_box,
+                not self.controller.force_dry_run and (view.can_start or view.can_adjust),
+            )
+        )
         for button, active in enabled:
             button.state(["!disabled" if active else "disabled"])
-        self._sync_grace_dialog(view, snapshot)
 
     def _sync_grace_dialog(self, view: presenter.ViewModel, snapshot: Snapshot) -> None:
         if not view.in_grace:

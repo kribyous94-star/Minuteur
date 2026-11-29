@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -64,8 +65,16 @@ class GraceDialog(tk.Toplevel):
     def show(self) -> None:
         bring_to_front(self)
         self.cancel_button.focus_set()
+        self.take_grab()
+
+    def take_grab(self) -> None:
+        """Une boîte modale déjà ouverte ne doit jamais empêcher d'annuler."""
+        if self.grab_current() is not self:
+            with contextlib.suppress(tk.TclError):  # fenêtre pas encore visible
+                self.grab_set()
 
     def update_view(self, view: presenter.ViewModel) -> None:
+        self.take_grab()
         self.countdown.configure(text=view.time_text)
         self.simulation.configure(text=view.simulation_text)
 

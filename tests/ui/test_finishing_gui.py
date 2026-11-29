@@ -153,3 +153,58 @@ def test_second_gui_does_not_open(monkeypatch, tmp_path, reachable) -> None:
             server.close()
         lock.release()
         close_logging()
+
+
+def test_simulation_checkbox_applies_to_the_running_timer(make, clock, runner) -> None:
+    window = make()
+    window.controller.start("00:00:05", Shutdown())
+    window.refresh()
+    window.dry_run_box.invoke()
+    assert window.controller.snapshot().dry_run
+    assert "SIMULATION" in window.simulation_label.cget("text")
+    window.dry_run_box.invoke()
+    assert not window.controller.snapshot().dry_run
+    window.dry_run_box.invoke()
+    run_for(window, clock, 5)
+    assert window.dry_run_box.instate(["disabled"])  # figée pendant le délai de grâce
+    run_for(window, clock, 30)
+    assert not any("shutdown.exe" in part for call in runner.calls for part in call.args)
+
+
+def test_simulation_checkbox_keeps_reality_when_the_change_fails(make, monkeypatch) -> None:
+    window = make()
+    window.dry_run_box.invoke()  # sans minuteur : simple choix pour le prochain
+    assert window.dry_run.get()
+    window.controller.start("1h", Shutdown(), dry_run=False)
+    monkeypatch.setattr(window.controller.backend, "is_available", lambda action: False)
+    window.toggle_dry_run()
+    assert window.dry_run.get() is False
+    assert window.feedback_label.cget("text")
+
+
+def test_grace_dialog_takes_over_another_modal_window(make, clock, root) -> None:
+    window = make()
+    other = tk.Toplevel(root)
+    root.deiconify()
+    other.update()
+    other.grab_set()
+    window.controller.start("00:00:02", Shutdown(), dry_run=True)
+    run_for(window, clock, 2)
+    dialog = window.grace_dialog
+    dialog.deiconify()  # la fixture masque les fenêtres : celle-ci doit être visible
+    dialog.update()
+    window.tick()
+    assert dialog.grab_current() is dialog
+
+
+def test_widgets_are_redrawn_only_when_something_changes(make, clock, monkeypatch) -> None:
+    window = make()
+    window.controller.start("1h", Shutdown(), dry_run=True)
+    window.refresh()
+    drawn = []
+    monkeypatch.setattr(window, "_draw", lambda view, snapshot: drawn.append(view.time_text))
+    for _ in range(4):
+        window.tick()
+    assert drawn == []
+    run_for(window, clock, 2)
+    assert drawn == ["00:59:59", "00:59:58"]
