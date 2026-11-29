@@ -5,17 +5,70 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 (Linux), ou simplement notifier.
 
 > **État : en cours de développement.** L'avancement est suivi dans [docs/ROADMAP.md](docs/ROADMAP.md).
-> La logique du minuteur, les actions et la persistance existent, mais aucune interface ne permet encore
-> de lancer un minuteur.
+> L'interface graphique fonctionne ; la ligne de commande n'existe pas encore. Les actions d'alimentation
+> réelles n'ont pas encore été validées à la main (voir la [recette](docs/TESTS.md)).
+
+## Installation
+
+Prérequis : Python ≥ 3.11 avec Tkinter (sous Ubuntu / Debian : `sudo apt install python3-tk`).
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -m minuteur --dry-run
+```
+
+Sous Linux, remplacer `.venv\Scripts\python` par `.venv/bin/python`.
+
+L'option `--dry-run` impose la **simulation** : les actions sont journalisées mais jamais exécutées.
+Retirez-la pour un usage réel.
+
+## Utilisation
+
+1. Saisir une **durée** (`90` = 90 minutes, `1h30`, `45m`, `90s`, `01:30:00`) ou une **heure** (`23:30`,
+   aujourd'hui ou demain si elle est passée).
+2. Choisir l'action : éteindre, redémarrer, mettre en veille, veille prolongée, verrouiller, fermer la
+   session, exécuter un script ou notifier. Les actions que le système ne propose pas sont signalées et
+   absentes de la liste.
+3. **Démarrer**.
+
+Pendant le décompte : **Pause / Reprendre**, **Annuler**, boutons **−5 à +15 min**, **Fixer le temps
+restant** (avec la durée saisie) et **Changer l'action**.
+
+### Avant l'action
+
+- Des notifications préviennent 5 min et 1 min avant l'échéance (réglable).
+- À l'échéance, un **délai de grâce** de 30 s (réglable, désactivable) s'affiche au premier plan : *Annuler*,
+  *Reporter +5 / +10 min* ou *Exécuter maintenant*. Fermer cette fenêtre, Échap ou Entrée annulent.
+- Si l'ordinateur sort de veille après l'échéance, le délai de grâce s'affiche toujours (au moins 30 s, même
+  s'il est désactivé) avant une action d'alimentation ou un script.
+- La simple notification n'a pas de délai de grâce.
+
+### Scripts
+
+Sous Windows `.bat` ou `.cmd`, sous Linux `.sh`. Les arguments se séparent par des espaces ; utiliser des
+guillemets autour d'un argument qui en contient. Le script est lancé dans son propre dossier, sans fenêtre de
+console et sans clavier (un `pause` ne bloque pas), avec un délai maximal d'une heure. Son code de retour et
+la fin de sa sortie sont consignés. Sous Windows, les caractères `& | < > ^ % ! "` sont refusés dans le
+chemin et les arguments, car `cmd.exe` les interpréterait. Des scripts inoffensifs pour essayer se trouvent
+dans [examples/](examples/).
+
+### Fermeture et reprise
+
+Fermer la fenêtre avec un minuteur actif propose d'annuler le minuteur, de le laisser tourner (fenêtre
+réduite) ou de revenir. Si l'application s'arrête autrement (plantage, redémarrage), le minuteur reprend au
+lancement suivant ; si son échéance est passée, l'application **demande** quoi faire.
+
+### Fichiers
+
+Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Minuteur` (Windows) ou
+`~/.config/minuteur` (Linux). La variable `MINUTEUR_HOME` désigne un autre dossier.
 
 ## Fonctionnalités prévues (v1)
 
-- Démarrage par durée (`1h30`, `45m`) ou par heure cible (`23:30`).
-- Annulation, pause, reprise, ajout/retrait de temps, changement d'action en cours de route.
-- Délai de grâce avant l'action, avec annulation ou report.
-- Mode simulation : l'action est journalisée sans être exécutée.
-- Interface graphique et ligne de commande.
-- Préréglages, historique, reprise après fermeture de l'application.
+- Ligne de commande.
+- Préréglages, relance du dernier minuteur, instance unique, thème sombre.
+- Exécutables autonomes.
 
 ## Documentation
 
@@ -29,13 +82,7 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 
 ## Développement
 
-Prérequis : Python ≥ 3.11.
-
 ```powershell
-python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python -m pytest
-.venv\Scripts\python -m minuteur --version
+.venv\Scripts\python -m pytest --cov
 ```
-
-Sous Linux, remplacer `.venv\Scripts\python` par `.venv/bin/python`.

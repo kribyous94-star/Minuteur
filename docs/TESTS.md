@@ -35,7 +35,7 @@ wsl -d Ubuntu -- bash -lc "python3 -m venv ~/.venvs/minuteur && ~/.venvs/minuteu
 wsl -d Ubuntu -- bash -lc "cd /mnt/c/Users/kriby/Documents/GitHub/Minuteur && ~/.venvs/minuteur/bin/python -m pytest"
 ```
 
-État constaté le 2026-11-28 : WSL Ubuntu fournit Python 3.12.3 ; l'environnement `~/.venvs/minuteur` est
+État constaté le 2026-11-29 : WSL Ubuntu fournit Python 3.12.3 ; l'environnement `~/.venvs/minuteur` est
 créé et la suite y passe. **Tkinter n'y est pas installé** : les tests marqués `gui` y seront ignorés tant que
 l'utilisateur n'a pas lancé `sudo apt install python3-tk` dans Ubuntu.
 
@@ -47,6 +47,8 @@ d'alimentation ou de session (`shutdown`, `systemctl`, `rundll32`, `loginctl`…
 
 Les tests de `test_real_scripts.py` lancent réellement des scripts inoffensifs créés dans un dossier
 temporaire, ainsi que les scripts d'`examples/`.
+
+Les tests `gui` ouvrent de vraies fenêtres, masquées pour la plupart : quelques-unes peuvent clignoter.
 
 ## 3. Stratégie
 
@@ -67,7 +69,7 @@ Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 
 | # | Essai | Attendu | Windows | Linux |
 |---|---|---|---|---|
-| 1 | Minuteur 10 s, simulation, extinction | Décompte, grâce, « simulation » dans le journal | ☐ | ☐ |
+| 1 | Minuteur `00:00:10`, simulation, extinction | Décompte, grâce, « simulation » dans le journal | ☐ | ☐ |
 | 2 | Annuler pendant le décompte | Aucune action | ☐ | ☐ |
 | 3 | Annuler pendant le délai de grâce | Aucune action | ☐ | ☐ |
 | 4 | Pause, reprise, +5 min, changement d'action | Affichage et échéance cohérents | ☐ | ☐ |
@@ -76,4 +78,9 @@ Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 | 7 | Mettre en veille | Veille effective | ☐ | ☐ |
 | 8 | Redémarrer | Redémarrage | ☐ | ☐ |
 | 9 | Éteindre | Extinction | ☐ | ☐ |
-| 10 | Fermer l'application minuteur actif, la rouvrir | Reprise proposée | ☐ | ☐ |
+| 10 | Minuteur actif, fermer la fenêtre, choisir « Le laisser tourner » | Fenêtre réduite, décompte continu | ☐ | ☐ |
+| 11 | Minuteur actif, tuer le processus (gestionnaire des tâches), relancer avant l'échéance | Le minuteur reprend | ☐ | ☐ |
+| 12 | Idem, relancer après l'échéance | Question posée, rien d'exécuté sans réponse | ☐ | ☐ |
+| 13 | Délai de grâce avec l'application réduite et une autre fenêtre au premier plan | Le dialogue apparaît devant | ☐ | ☐ |
+| 14 | Mettre l'ordinateur en veille pendant un décompte, le réveiller après l'échéance | Délai de grâce complet avant l'action | ☐ | ☐ |
+| 15 | Notification seule, et avertissements à 5 min / 1 min | Notification système et son | ☐ | ☐ |

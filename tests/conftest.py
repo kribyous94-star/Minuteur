@@ -54,8 +54,23 @@ def _forbid_power_commands(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     assert not blocked, f"un test a tenté de lancer : {blocked}"
 
 
+def _display_problem() -> str | None:
+    try:
+        import tkinter
+
+        tkinter.Tk().destroy()
+    except Exception as error:  # Tkinter absent ou aucun affichage
+        return f"pas d'interface graphique : {error}"
+    return None
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     on_windows = sys.platform == "win32"
+    gui_items = [item for item in items if item.get_closest_marker("gui")]
+    problem = _display_problem() if gui_items else None
+    if problem:
+        for item in gui_items:
+            item.add_marker(pytest.mark.skip(reason=problem))
     for item in items:
         if item.get_closest_marker("windows") and not on_windows:
             item.add_marker(pytest.mark.skip(reason="Windows uniquement"))

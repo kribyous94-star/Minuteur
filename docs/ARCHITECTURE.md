@@ -72,7 +72,7 @@ Minuteur/
 │   │   ├── logging_setup.py   journal avec rotation
 │   │   └── i18n.py            textes de l'interface (français)
 │   └── ui/
-│       ├── gui/               fenêtre principale, dialogue de grâce
+│       ├── gui/               presenter.py (sans Tkinter), main_window.py, dialogs.py
 │       └── cli.py
 └── tests/                     miroir de src/minuteur
 ```
@@ -223,7 +223,9 @@ compris repris. Les notifications d'avertissement et les sons restent réels.
 
 - **GUI** : la vue Tkinter ne contient aucune règle métier. Tout ce qui se calcule (texte du temps restant,
   boutons actifs selon l'état) vit dans un *présentateur* testable sans écran. Les tests qui ouvrent une
-  vraie fenêtre sont marqués `@pytest.mark.gui` et ignorés sans affichage disponible.
+  vraie fenêtre sont marqués `@pytest.mark.gui` et ignorés sans affichage disponible. Les questions
+  bloquantes passent par un objet `Prompts`, remplacé par une doublure dans les tests. Dans le dialogue de
+  grâce, fermer, Échap et Entrée **annulent** : la fenêtre peut surgir pendant que l'utilisateur tape.
 - **CLI** : le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule. Code de sortie : `0`
   action exécutée, `1` erreur, `2` usage, `130` annulé.
 

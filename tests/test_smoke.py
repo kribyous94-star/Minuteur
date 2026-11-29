@@ -17,5 +17,13 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     assert minuteur.__version__ in capsys.readouterr().out
 
 
-def test_main_returns_zero() -> None:
-    assert main([]) == 0
+@pytest.mark.parametrize(("argv", "dry_run"), [([], False), (["--dry-run"], True)])
+def test_no_subcommand_opens_the_gui(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], dry_run: bool
+) -> None:
+    calls = []
+    monkeypatch.setattr(
+        "minuteur.__main__.run_gui", lambda force_dry_run: calls.append(force_dry_run) or 0
+    )
+    assert main(argv) == 0
+    assert calls == [dry_run]

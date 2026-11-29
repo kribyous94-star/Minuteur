@@ -11,7 +11,7 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
       script, notification, registre). F-10 à F-15, F-18, F-22, F-23.
 - [x] **Phase 3 — Persistance et contrôleur** : `storage`, `app.controller`, journal, reprise après
       redémarrage. F-26, F-40 à F-42, F-09.
-- [ ] **Phase 4 — Interface graphique** : fenêtre principale, dialogue de grâce, confirmation à la fermeture,
+- [x] **Phase 4 — Interface graphique** : fenêtre principale, dialogue de grâce, confirmation à la fermeture,
       textes centralisés. F-06, F-24, F-30, F-32.
 - [ ] **Phase 5 — Ligne de commande** : `minuteur start …`, décompte terminal, codes de sortie. F-31.
 - [ ] **Phase 6 — Finitions** : préréglages, relance du dernier minuteur, instance unique, sons, thème.

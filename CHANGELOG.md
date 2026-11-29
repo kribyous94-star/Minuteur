@@ -7,6 +7,8 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Phase 4 : interface graphique (fenêtre principale, délai de grâce au premier plan, confirmation à la
+  fermeture, reprise, historique, réglages) et option `--dry-run`.
 - Phase 3 : réglages, état du minuteur actif et historique en fichiers JSON (écriture atomique, fichier
   corrompu mis de côté), journal avec rotation, contrôleur et reprise après fermeture.
 - Phase 2 : backends Windows et Linux, exécuteurs de commandes (réel et simulation) et actions éteindre,
