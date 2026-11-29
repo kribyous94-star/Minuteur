@@ -5,6 +5,7 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 (Linux), ou simplement notifier.
 
 > **État : en cours de développement.** L'avancement est suivi dans [docs/ROADMAP.md](docs/ROADMAP.md).
+> Seule la logique interne du minuteur existe : l'application ne permet pas encore de lancer un minuteur.
 
 ## Fonctionnalités prévues (v1)
 

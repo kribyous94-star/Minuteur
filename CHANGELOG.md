@@ -7,6 +7,9 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Phase 1 : analyse et formatage des durées (`1h30`, `45m`, `01:30:00`, `23:30`), horloge injectable et
+  machine à états du minuteur (pause, modification, avertissements, délai de grâce, report, réveil après
+  mise en veille).
 - Phase 0 : cahier des charges, architecture, feuille de route, stratégie de test, prompt de développement.
 - Squelette du paquet Python `minuteur` (point d'entrée `--version`) et test de fumée.
 - Scripts d'exemple `examples/exemple.bat` et `examples/exemple.sh`.

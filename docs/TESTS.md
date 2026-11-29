@@ -42,6 +42,9 @@ l'utilisateur n'a pas lancé `sudo apt install python3-tk` dans Ubuntu.
 Si `python3 -m venv` échoue (paquet `python3-venv` absent) ou si Python < 3.11, le signaler à l'utilisateur :
 l'installation de paquets système demande son mot de passe `sudo`.
 
+Un garde-fou de `tests/conftest.py` fait échouer tout test qui tenterait de créer un processus
+d'alimentation ou de session (`shutdown`, `systemctl`, `rundll32`, `loginctl`…).
+
 ## 3. Stratégie
 
 | Niveau | Cible | Moyen |

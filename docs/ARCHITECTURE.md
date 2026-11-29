@@ -49,7 +49,7 @@ Minuteur/
 ├── src/minuteur/
 │   ├── __main__.py            point d'entrée : GUI par défaut, CLI si sous-commande
 │   ├── core/
-│   │   ├── durations.py       analyse de « 1h30 », « 01:30:00 », « 23:30 » ; formatage
+│   │   ├── durations.py       analyse de « 1h30 », « 01:30:00 », « 23:30 » ; heure cible ; formatage
 │   │   ├── clock.py           Clock (protocole), SystemClock
 │   │   └── timer.py           Timer, TimerState, événements
 │   ├── actions/
@@ -107,6 +107,13 @@ Décisions :
 - **Modification** (`add(delta)`, `set_remaining(d)`) : possible en `RUNNING` et `PAUSED` ; le temps restant
   ne peut pas devenir négatif (plancher à 0 → passage en `GRACE` au prochain `tick`).
 - **Délai de grâce** de durée 0 : `RUNNING → FIRED` directement.
+- **Réveil après une veille** : une échéance détectée avec plus de 5 s de retard applique le
+  `late_grace_period` (le contrôleur y met au moins 30 s pour une action destructive, même si le délai de
+  grâce est désactivé). Un trou de plus de 5 s entre deux `tick()` **pendant** le délai de grâce fait
+  recommencer celui-ci en entier : on ne déclenche jamais une action sans que l'utilisateur ait pu la voir.
+- Un `Timer` est à usage unique ; `start(durée)` et `start_at(heure absolue)` sont les deux entrées.
+- **Avertissements** : seuls les seuils inférieurs au temps restant sont armés ; si plusieurs sont franchis
+  d'un coup, seul le plus proche de l'échéance est signalé.
 - `tick()` renvoie la liste des **événements** survenus (`WarningReached(5 min)`, `GraceStarted`, `Fired`…)
   que le contrôleur traduit en notifications et en exécution d'action. Le `Timer` n'exécute jamais rien
   lui-même.
