@@ -51,6 +51,8 @@ temporaire, ainsi que les scripts d'`examples/`.
 
 Les tests `gui` ouvrent de vraies fenêtres, masquées pour la plupart : quelques-unes peuvent clignoter.
 
+La version minimale annoncée (Python 3.11.9) a été vérifiée sous Windows le 2026-11-29.
+
 ## 3. Stratégie
 
 | Niveau | Cible | Moyen |
@@ -65,6 +67,8 @@ Les tests `gui` ouvrent de vraies fenêtres, masquées pour la plupart : quelque
 Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 
 ## 4. Recette manuelle (réservée à l'utilisateur)
+
+Marche à suivre complète : [A_FAIRE.md](A_FAIRE.md).
 
 À dérouler sur chaque OS avant une version. Enregistrer tout travail en cours au préalable. Lancer
 l'application **sans** `--dry-run` à partir de l'essai 5 ; les essais 1 à 4 se font en simulation.
@@ -98,3 +102,5 @@ prolongée est désactivée sur la machine de développement (`powercfg /hiberna
 | 20 | Fermer la session | Session fermée | ☐ | ☐ |
 | 21 | Dialogue de saisie d'un préréglage ouvert au moment de l'échéance | « Annuler » du délai de grâce reste cliquable | ☐ | ☐ |
 | 22 | Ligne de commande : `Ctrl+C` pendant le décompte puis pendant la grâce (`--dry-run`) | Annulé, code 130 | ☐ | ☐ |
+| 23 | Liste « Action » ou « Préréglage » déroulée au moment de l'échéance (`--dry-run`) | Un seul dialogue de grâce, utilisable | ☐ | ☐ |
+| 24 | Application ouverte, puis la relancer avec `--dry-run` | Avertissement : la simulation n'est pas transmise | ☐ | ☐ |
