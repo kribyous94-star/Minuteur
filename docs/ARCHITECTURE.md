@@ -185,7 +185,7 @@ plan est faite par Tkinter (`-topmost`), identique sur les deux OS.
 |---|---|
 | `settings.json` | délai de grâce, avertissements, son, thème, préréglages, dernier minuteur |
 | `state.json` | minuteur actif : état, échéance UTC, restant si en pause, action sérialisée |
-| `history.jsonl` | une ligne par minuteur terminé |
+| `history.jsonl` | une ligne par minuteur terminé : `executed`, `simulated`, `failed`, `cancelled`, `abandoned` |
 | `minuteur.log` | journal avec rotation |
 
 Emplacement : `%APPDATA%\Minuteur` (Windows), `$XDG_CONFIG_HOME/minuteur` ou `~/.config/minuteur` (Linux),
@@ -201,13 +201,23 @@ illisible est renommé en `.corrompu` et remplacé par les valeurs par défaut.
 ```
 start(spec, action, dry_run) · pause() · resume() · cancel() · add(delta) · set_remaining(d)
 change_action(action) · postpone(delta) · fire_now() · tick() -> list[événements] · snapshot()
+restore() · resolve_pending(execute) · update_settings(settings)
 ```
 
 À chaque changement il met à jour `state.json` ; à `Fired` il exécute l'action dans un **fil dédié** (un
 script peut être long) puis écrit l'historique. Les interfaces ne font qu'afficher `snapshot()` et relayer
 les clics.
 
-Au lancement, `restore()` relit `state.json` et applique F-26.
+`state.json` est effacé **avant** l'exécution, pour qu'une extinction ne laisse rien à reprendre. Le
+résultat de l'action revient à l'interface sous la forme d'un événement `ActionFinished` renvoyé par
+`tick()` : l'interface n'est jamais touchée depuis le fil d'exécution.
+
+Au lancement, `restore()` relit `state.json` et applique F-26 : un minuteur en cours ou en pause reprend ;
+si l'échéance est passée, il reste en attente jusqu'à `resolve_pending()`, et « exécuter » repasse par un
+délai de grâce d'au moins 30 s. Un champ `dry_run` absent ou douteux est lu comme « simulation ».
+
+`force_dry_run=True` (option `--dry-run` de l'application) impose la simulation à tous les minuteurs, y
+compris repris. Les notifications d'avertissement et les sons restent réels.
 
 ## 9. Interfaces (`ui`)
 

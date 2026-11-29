@@ -9,7 +9,7 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
       événements, pause, modification, délai de grâce, report). F-01 à F-05, F-20, F-21, F-27.
 - [x] **Phase 2 — Système et actions** : `system` (backends Windows/Linux, runners), `actions` (alimentation,
       script, notification, registre). F-10 à F-15, F-18, F-22, F-23.
-- [ ] **Phase 3 — Persistance et contrôleur** : `storage`, `app.controller`, journal, reprise après
+- [x] **Phase 3 — Persistance et contrôleur** : `storage`, `app.controller`, journal, reprise après
       redémarrage. F-26, F-40 à F-42, F-09.
 - [ ] **Phase 4 — Interface graphique** : fenêtre principale, dialogue de grâce, confirmation à la fermeture,
       textes centralisés. F-06, F-24, F-30, F-32.
