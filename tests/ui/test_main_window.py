@@ -356,3 +356,12 @@ def test_real_bring_to_front(root, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(root, name, lambda *args, n=name: calls.append(n))
     dialogs.bring_to_front(root)
     assert calls == ["deiconify", "attributes", "lift", "focus_force"]
+
+
+def test_corrupted_files_are_reported(make, tmp_path) -> None:
+    (tmp_path / "settings.json").write_text("{", encoding="utf-8")
+    (tmp_path / "state.json").write_text("{", encoding="utf-8")
+    window = make()
+    window.restore()
+    text = window.feedback_label.cget("text")
+    assert "settings.json" in text and "state.json" in text

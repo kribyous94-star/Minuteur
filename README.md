@@ -5,8 +5,8 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 (Linux), ou simplement notifier.
 
 > **État : en cours de développement.** L'avancement est suivi dans [docs/ROADMAP.md](docs/ROADMAP.md).
-> L'interface graphique fonctionne ; la ligne de commande n'existe pas encore. Les actions d'alimentation
-> réelles n'ont pas encore été validées à la main (voir la [recette](docs/TESTS.md)).
+> L'interface graphique et la ligne de commande fonctionnent. Les actions d'alimentation réelles n'ont pas
+> encore été validées à la main (voir la [recette](docs/TESTS.md)).
 
 ## Installation
 
@@ -59,6 +59,25 @@ Fermer la fenêtre avec un minuteur actif propose d'annuler le minuteur, de le l
 réduite) ou de revenir. Si l'application s'arrête autrement (plantage, redémarrage), le minuteur reprend au
 lancement suivant ; si son échéance est passée, l'application **demande** quoi faire.
 
+### Ligne de commande
+
+Le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule.
+
+```powershell
+.venv\Scripts\python -m minuteur start 1h30 --action shutdown --dry-run
+.venv\Scripts\python -m minuteur start 23:30 --action sleep
+.venv\Scripts\python -m minuteur start 20m --script examples\exemple.bat --arg bonjour
+.venv\Scripts\python -m minuteur start 5m --action notify --message "Le thé est prêt"
+.venv\Scripts\python -m minuteur actions
+.venv\Scripts\python -m minuteur history
+```
+
+Options de `start` : `--grace SECONDES` (0 = aucun), `--no-sound`, `--dry-run`, `--replace`. Si un minuteur a
+été interrompu, `minuteur resume` le reprend (et demande confirmation si son échéance est passée) ;
+`start --replace` l'abandonne.
+
+Codes de sortie : `0` action exécutée ou simulée, `1` erreur, `2` usage, `130` annulé.
+
 ### Fichiers
 
 Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Minuteur` (Windows) ou
@@ -66,7 +85,6 @@ Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Mi
 
 ## Fonctionnalités prévues (v1)
 
-- Ligne de commande.
 - Préréglages, relance du dernier minuteur, instance unique, thème sombre.
 - Exécutables autonomes.
 

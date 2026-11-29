@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta, tzinfo
 from enum import Enum
 from pathlib import Path
+from typing import TypeVar
 
 from minuteur.actions import (
     Action,
@@ -46,6 +47,7 @@ from minuteur.system.base import SystemBackend, get_backend
 from minuteur.system.runner import CommandRunner, DryRunRunner, SubprocessRunner
 
 _logger = logging.getLogger("minuteur")
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -129,7 +131,9 @@ class TimerController:
         self._settings_store = SettingsStore(self.directory)
         self._state_store = StateStore(self.directory)
         self.history = History(self.directory)
-        self.settings = self._settings_store.load()
+        # Fichiers illisibles mis de côté, à signaler à l'utilisateur.
+        self.corrupted_files: list[str] = []
+        self.settings = self._load(self._settings_store.path, self._settings_store.load)
         self._timer: Timer | None = None
         self._action: Action | None = None
         self._dry_run = force_dry_run
@@ -137,6 +141,9 @@ class TimerController:
         self._pending: PendingTimer | None = None
         self._results: queue.SimpleQueue[ActionFinished] = queue.SimpleQueue()
         self._executing = 0
+        # Réglages valables pour cette exécution seulement (ligne de commande).
+        self.grace_override: int | None = None
+        self.sound_override: bool | None = None
 
     # -- Lecture -----------------------------------------------------------------------------------
 
@@ -172,6 +179,27 @@ class TimerController:
     def validate(self, action: Action) -> list[Problem]:
         return action.validate(self.backend)
 
+    def check(self, spec: str, action: Action) -> None:
+        """Refuse une saisie ou une action invalide sans rien modifier."""
+        parse_spec(spec)
+        self._check_action(action)
+
+    def has_saved_timer(self) -> bool:
+        return self._state_store.load() is not None
+
+    def discard_saved_timer(self) -> None:
+        """Abandonne le minuteur enregistré par une exécution précédente."""
+        saved = self._state_store.load()
+        if saved is None:
+            return
+        self._state_store.clear()
+        _logger.info("minuteur enregistré abandonné : %s", saved.action)
+        try:
+            action = action_from_dict(saved.action)
+        except ActionError:
+            return
+        self._record("abandoned", action, saved.dry_run, saved.started_at)
+
     # -- Réglages ----------------------------------------------------------------------------------
 
     def update_settings(self, settings: Settings) -> None:
@@ -191,7 +219,7 @@ class TimerController:
         if self._pending is not None or self.snapshot().active:
             raise TimerBusy("un minuteur existe déjà")
         parsed = parse_spec(spec)
-        self._check(action)
+        self._check_action(action)
         timer = self._new_timer(action)
         if isinstance(parsed, time):
             timer.start_at(next_occurrence(parsed, self._clock.now(), self._tz))
@@ -231,7 +259,7 @@ class TimerController:
         timer = self._require_timer("change_action")
         if timer.state not in (TimerState.RUNNING, TimerState.PAUSED):
             raise InvalidTransition("change_action", timer.state)
-        self._check(action)
+        self._check_action(action)
         self._action = action
         if dry_run is not None:
             self._dry_run = dry_run or self.force_dry_run
@@ -265,7 +293,7 @@ class TimerController:
 
     def restore(self) -> Restore:
         """Relit l'état enregistré. N'exécute jamais rien."""
-        saved = self._state_store.load()
+        saved = self._load(self._state_store.path, self._state_store.load)
         if saved is None:
             return Restore.NOTHING
         try:
@@ -315,7 +343,14 @@ class TimerController:
 
     # -- Interne -----------------------------------------------------------------------------------
 
-    def _check(self, action: Action) -> None:
+    def _load(self, path: Path, load: Callable[[], T]) -> T:
+        existed = path.exists()
+        value = load()
+        if existed and not path.exists():
+            self.corrupted_files.append(path.name)
+        return value
+
+    def _check_action(self, action: Action) -> None:
         problems = self.validate(action)
         if problems:
             raise ActionInvalid(problems)
@@ -324,7 +359,10 @@ class TimerController:
         """Délai de grâce normal, et délai appliqué au réveil après une mise en veille."""
         if not action.destructive:
             return timedelta(0), timedelta(0)
-        grace = timedelta(seconds=self.settings.grace_seconds)
+        seconds = self.settings.grace_seconds
+        if self.grace_override is not None:
+            seconds = self.grace_override
+        grace = timedelta(seconds=seconds)
         return grace, max(grace, DEFAULT_GRACE)
 
     def _new_timer(self, action: Action) -> Timer:
@@ -404,6 +442,9 @@ class TimerController:
                 self._execute()
         return list(events)
 
+    def _sound_enabled(self) -> bool:
+        return self.settings.sound if self.sound_override is None else self.sound_override
+
     def _warn(self, threshold: timedelta) -> None:
         assert self._action is not None
         message = i18n.tr(
@@ -411,11 +452,11 @@ class TimerController:
             action=i18n.describe_action(self._action),
             delay=i18n.describe_delay(threshold),
         )
-        notification = Notify(message, i18n.tr("app.name"), self.settings.sound)
+        notification = Notify(message, i18n.tr("app.name"), self._sound_enabled())
         self._spawn(lambda: notification.execute(self.backend, self._runner))
 
     def _play_sound(self) -> None:
-        command = self.backend.sound_command() if self.settings.sound else None
+        command = self.backend.sound_command() if self._sound_enabled() else None
         if command is not None:
             self._spawn(lambda: self._runner.run(command, timeout=30))
 

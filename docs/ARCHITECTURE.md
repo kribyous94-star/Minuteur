@@ -69,11 +69,12 @@ Minuteur/
 │   │   └── history.py         historique
 │   ├── app/
 │   │   ├── controller.py      TimerController : orchestre tout, sans interface
+│   │   ├── formatting.py      mise en forme commune aux deux interfaces
 │   │   ├── logging_setup.py   journal avec rotation
 │   │   └── i18n.py            textes de l'interface (français)
 │   └── ui/
 │       ├── gui/               presenter.py (sans Tkinter), main_window.py, dialogs.py
-│       └── cli.py
+│       └── cli.py             sous-commandes start, resume, history, actions
 └── tests/                     miroir de src/minuteur
 ```
 
@@ -227,7 +228,9 @@ compris repris. Les notifications d'avertissement et les sons restent réels.
   bloquantes passent par un objet `Prompts`, remplacé par une doublure dans les tests. Dans le dialogue de
   grâce, fermer, Échap et Entrée **annulent** : la fenêtre peut surgir pendant que l'utilisateur tape.
 - **CLI** : le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule. Code de sortie : `0`
-  action exécutée, `1` erreur, `2` usage, `130` annulé.
+  action exécutée (ou simulée), `1` erreur ou échec de l'action, `2` usage, `130` annulé. Un minuteur
+  interrompu (`state.json`) n'est jamais écrasé sans `--replace` ; `minuteur resume` le reprend et demande
+  confirmation si son échéance est passée.
 
 ## 10. Conventions
 

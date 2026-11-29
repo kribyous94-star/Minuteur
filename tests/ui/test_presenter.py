@@ -9,6 +9,7 @@ import pytest
 
 from minuteur.actions import Notify, RunScript, Shutdown, Sleep
 from minuteur.actions.base import ActionResult, Problem
+from minuteur.app import formatting
 from minuteur.app.controller import (
     ActionFinished,
     ActionInvalid,
@@ -94,7 +95,7 @@ def test_executing_status() -> None:
     ],
 )
 def test_format_instant(offset: timedelta, expected: str) -> None:
-    assert presenter.format_instant(NOW + offset, NOW, UTC) == expected
+    assert formatting.format_instant(NOW + offset, NOW, UTC) == expected
 
 
 def test_unavailable_actions_are_listed_apart() -> None:
@@ -162,14 +163,14 @@ def test_form_from_request() -> None:
     [
         (DurationError("format", "abc"), "abc"),
         (ActionInvalid([Problem("script_missing")]), "script"),
-        (presenter.ArgumentSyntaxError("x"), "guillemet"),
+        (formatting.ArgumentSyntaxError("x"), "guillemet"),
         (TimerBusy(), "déjà actif"),
         (InvalidTransition("pause", TimerState.IDLE), "impossible"),
         (RuntimeError("boum"), "boum"),
     ],
 )
 def test_describe_error(error: Exception, expected: str) -> None:
-    assert expected in presenter.describe_error(error)
+    assert expected in formatting.describe_error(error)
 
 
 @pytest.mark.parametrize(
@@ -184,13 +185,13 @@ def test_describe_error(error: Exception, expected: str) -> None:
     ],
 )
 def test_describe_result(result: ActionResult, expected: str) -> None:
-    assert expected in presenter.describe_result(ActionFinished(Shutdown(), result))
+    assert expected in formatting.describe_result(ActionFinished(Shutdown(), result))
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_describe_pending(dry_run: bool) -> None:
     pending = PendingTimer(Shutdown(), NOW, dry_run, NOW)
-    text = presenter.describe_pending(pending, NOW, UTC)
+    text = formatting.describe_pending(pending, NOW, UTC)
     assert "Éteindre" in text and "12:00:00" in text
     assert ("simulation" in text) is dry_run
 
@@ -200,7 +201,7 @@ def test_history_rows_newest_first() -> None:
         HistoryEntry(NOW, NOW, {"id": "shutdown"}, "cancelled"),
         HistoryEntry(NOW, NOW + MIN, {"id": "disparue"}, "failed", returncode=2),
     ]
-    assert presenter.history_rows(entries, UTC) == [
+    assert formatting.history_rows(entries, UTC) == [
         ("15/01/2026 12:01", "disparue", "Échec", "2"),
         ("15/01/2026 12:00", "Éteindre", "Annulé", ""),
     ]

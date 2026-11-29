@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from tkinter import font, ttk
 
 from minuteur.actions import Action, Notify, RunScript
-from minuteur.app import i18n
+from minuteur.app import formatting, i18n
 from minuteur.app.controller import (
     ActionFinished,
     ControllerEvent,
@@ -235,7 +235,7 @@ class MainWindow:
             result = command()
         except Exception as error:
             _logger.info("commande refusée : %s", error)
-            self.feedback_label.configure(text=presenter.describe_error(error))
+            self.feedback_label.configure(text=formatting.describe_error(error))
         else:
             if isinstance(result, list):
                 self.handle_events(result)
@@ -276,7 +276,7 @@ class MainWindow:
         self._run(self.controller.fire_now)
 
     def show_history(self) -> HistoryDialog:
-        return HistoryDialog(self.root, presenter.history_rows(self.controller.history.read()))
+        return HistoryDialog(self.root, formatting.history_rows(self.controller.history.read()))
 
     def show_settings(self) -> SettingsDialog:
         settings = self.controller.settings
@@ -308,9 +308,12 @@ class MainWindow:
             self.dry_run.set(snapshot.dry_run)
         pending = self.controller.pending
         if outcome is Restore.PENDING and pending is not None:
-            message = presenter.describe_pending(pending, self._now())
+            message = formatting.describe_pending(pending, self._now())
             execute = self.prompts.ask_execute_pending(self.root, message)
             self._run(lambda: self.controller.resolve_pending(execute))
+        if self.controller.corrupted_files:
+            files = ", ".join(self.controller.corrupted_files)
+            self.feedback_label.configure(text=i18n.tr("warning.corrupted", files=files))
         self.refresh()
 
     def run(self) -> None:
@@ -336,7 +339,7 @@ class MainWindow:
                 self._show_result(event)
 
     def _show_result(self, event: ActionFinished) -> None:
-        text = presenter.describe_result(event)
+        text = formatting.describe_result(event)
         style = "TLabel" if event.result.success else "Error.TLabel"
         self.feedback_label.configure(text=text, style=style)
         if isinstance(event.action, Notify):

@@ -5,29 +5,22 @@ from __future__ import annotations
 import os
 import shlex
 from dataclasses import dataclass
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, tzinfo
 
 from minuteur.actions import (
     Action,
     ActionError,
     Notify,
-    Problem,
     RunScript,
     action_class,
     action_from_dict,
     action_ids,
 )
 from minuteur.app import i18n
-from minuteur.app.controller import (
-    ActionFinished,
-    ActionInvalid,
-    PendingTimer,
-    Snapshot,
-    TimerBusy,
-)
-from minuteur.core.durations import DurationError, format_duration
-from minuteur.core.timer import InvalidTransition, TimerState
-from minuteur.storage.history import HistoryEntry
+from minuteur.app.controller import Snapshot
+from minuteur.app.formatting import ArgumentSyntaxError, format_instant
+from minuteur.core.durations import format_duration
+from minuteur.core.timer import TimerState
 from minuteur.storage.settings import (
     MAX_GRACE_SECONDS,
     MAX_WARNING_SECONDS,
@@ -69,20 +62,6 @@ class ActionForm:
 class ActionChoice:
     action_id: str
     label: str
-
-
-class ArgumentSyntaxError(ValueError):
-    """Guillemet non fermé dans les arguments du script."""
-
-
-def format_instant(instant: datetime, now: datetime, tz: tzinfo | None = None) -> str:
-    """Heure locale, précédée de la date quand ce n'est pas aujourd'hui."""
-    local, today = instant.astimezone(tz), now.astimezone(tz).date()
-    if local.date() == today:
-        return local.strftime("%H:%M:%S")
-    if local.date() == today + timedelta(days=1):
-        return i18n.tr("ui.tomorrow", time=local.strftime("%H:%M:%S"))
-    return local.strftime("%d/%m/%Y %H:%M")
 
 
 def present(snapshot: Snapshot, now: datetime, tz: tzinfo | None = None) -> ViewModel:
@@ -166,65 +145,6 @@ def form_from_request(request: TimerRequest) -> ActionForm | None:
         return form_from_action(action_from_dict(request.action))
     except ActionError:
         return None
-
-
-def describe_error(error: Exception) -> str:
-    if isinstance(error, DurationError):
-        return i18n.describe_duration_error(error)
-    if isinstance(error, ActionInvalid):
-        return "\n".join(i18n.describe_problem(problem) for problem in error.problems)
-    if isinstance(error, ArgumentSyntaxError):
-        return i18n.tr("ui.error.arguments")
-    if isinstance(error, TimerBusy):
-        return i18n.tr("ui.error.busy")
-    if isinstance(error, InvalidTransition):
-        return i18n.tr("ui.error.transition")
-    return i18n.describe_problem(Problem("unexpected", str(error)))
-
-
-def describe_result(event: ActionFinished) -> str:
-    action = i18n.describe_action(event.action)
-    result = event.result
-    if result.success:
-        key = "ui.result.simulated" if result.dry_run else "ui.result.done"
-        return i18n.tr(key, action=action)
-    if result.problems:
-        reason = " ".join(i18n.describe_problem(problem) for problem in result.problems)
-    elif result.timed_out:
-        reason = i18n.tr("ui.result.timeout")
-    else:
-        reason = i18n.tr("ui.result.code", code=result.returncode)
-        if result.output:
-            reason += "\n" + result.output[-300:]
-    return i18n.tr("ui.result.failed", action=action, reason=reason)
-
-
-def describe_pending(pending: PendingTimer, now: datetime, tz: tzinfo | None = None) -> str:
-    key = "ui.pending.simulated" if pending.dry_run else "ui.pending.question"
-    return i18n.tr(
-        key,
-        action=i18n.describe_action(pending.action),
-        time=format_instant(pending.deadline, now, tz),
-    )
-
-
-def history_rows(entries: list[HistoryEntry], tz: tzinfo | None = None) -> list[tuple[str, ...]]:
-    """Lignes du tableau d'historique, la plus récente d'abord."""
-    rows = []
-    for entry in reversed(entries):
-        try:
-            action = i18n.describe_action(action_from_dict(entry.action))
-        except ActionError:
-            action = str(entry.action.get("id", "?"))
-        rows.append(
-            (
-                entry.ended_at.astimezone(tz).strftime("%d/%m/%Y %H:%M"),
-                action,
-                i18n.tr(f"outcome.{entry.outcome}"),
-                "" if entry.returncode is None else str(entry.returncode),
-            )
-        )
-    return rows
 
 
 def warnings_to_text(seconds: tuple[int, ...]) -> str:

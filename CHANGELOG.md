@@ -7,6 +7,8 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Phase 5 : ligne de commande (`start`, `resume`, `history`, `actions`) avec décompte dans le terminal,
+  `Ctrl+C` pour annuler et codes de sortie ; un fichier de données corrompu est signalé à l'écran.
 - Phase 4 : interface graphique (fenêtre principale, délai de grâce au premier plan, confirmation à la
   fermeture, reprise, historique, réglages) et option `--dry-run`.
 - Phase 3 : réglages, état du minuteur actif et historique en fichiers JSON (écriture atomique, fichier
