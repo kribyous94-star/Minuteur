@@ -20,7 +20,7 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
       README, recette manuelle complète, tag `v1.0.0`. NF-09.
   - [x] Script de construction, exécutables Windows construits et essayés en simulation, guide README.
   - [x] Exécutable Linux sans interface construit et essayé en simulation.
-  - [ ] Exécutable Linux avec interface (nécessite `sudo apt install python3-tk`) et tests `gui` sous Linux.
+  - [x] Exécutable Linux avec interface et tests `gui` sous Linux (WSL, affichage WSLg).
   - [ ] Recette manuelle de [TESTS.md](TESTS.md) déroulée par l'utilisateur sur chaque OS.
   - [ ] Numéro de version 1.0.0 et tag `v1.0.0`, après la recette.
 

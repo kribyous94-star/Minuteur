@@ -35,9 +35,10 @@ wsl -d Ubuntu -- bash -lc "python3 -m venv ~/.venvs/minuteur && ~/.venvs/minuteu
 wsl -d Ubuntu -- bash -lc "cd /mnt/c/Users/kriby/Documents/GitHub/Minuteur && ~/.venvs/minuteur/bin/python -m pytest"
 ```
 
-État constaté le 2026-11-29 : WSL Ubuntu fournit Python 3.12.3 ; l'environnement `~/.venvs/minuteur` est
-créé et la suite y passe. **Tkinter n'y est pas installé** : les tests marqués `gui` y seront ignorés tant que
-l'utilisateur n'a pas lancé `sudo apt install python3-tk` dans Ubuntu.
+État constaté le 2026-11-29 : WSL Ubuntu fournit Python 3.12.3 et l'environnement `~/.venvs/minuteur` est
+créé. `python3-tk` est installé et WSLg fournit l'affichage : toute la suite y passe, tests `gui` compris.
+Sur une autre machine, installer d'abord Tkinter (`sudo apt install python3-tk`), sans quoi les tests `gui`
+sont ignorés.
 
 Si `python3 -m venv` échoue (paquet `python3-venv` absent) ou si Python < 3.11, le signaler à l'utilisateur :
 l'installation de paquets système demande son mot de passe `sudo`.

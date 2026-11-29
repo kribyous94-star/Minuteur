@@ -7,7 +7,7 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 > **État : en cours de développement.** L'avancement est suivi dans [docs/ROADMAP.md](docs/ROADMAP.md).
 > L'interface graphique et la ligne de commande fonctionnent, mais la version 1.0 n'est pas publiée : les
 > actions d'alimentation réelles n'ont pas encore été validées à la main (voir la
-> [recette](docs/TESTS.md)), et l'interface n'a pas été essayée sous Linux.
+> [recette](docs/TESTS.md)). Sous Linux, seuls des essais dans WSL ont été faits, pas sur un vrai bureau.
 
 ## Installation
 
