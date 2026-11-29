@@ -6,7 +6,7 @@ import logging
 import tkinter as tk
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from tkinter import font, ttk
+from tkinter import ttk
 
 from minuteur.actions import Action, Notify, RunScript
 from minuteur.app import formatting, i18n
@@ -19,6 +19,7 @@ from minuteur.app.controller import (
 )
 from minuteur.core.durations import DurationError, parse_duration
 from minuteur.core.timer import GraceStarted
+from minuteur.storage.settings import TimerRequest
 from minuteur.ui.gui import presenter
 from minuteur.ui.gui.dialogs import (
     GraceDialog,
@@ -28,6 +29,7 @@ from minuteur.ui.gui.dialogs import (
     SettingsDialog,
     bring_to_front,
 )
+from minuteur.ui.gui.theme import apply_theme
 
 TICK_MS = 200
 
@@ -41,11 +43,13 @@ class MainWindow:
         controller: TimerController,
         prompts: Prompts | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        show_requested: Callable[[], bool] = lambda: False,
     ) -> None:
         self.root = root
         self.controller = controller
         self.prompts = prompts or Prompts()
         self._now = now
+        self._show_requested = show_requested
         self.grace_dialog: GraceDialog | None = None
         self.message_dialog: MessageDialog | None = None
         self.closed = False
@@ -59,23 +63,17 @@ class MainWindow:
         self.script_args = tk.StringVar(root)
         self.message = tk.StringVar(root)
         self.dry_run = tk.BooleanVar(root, controller.force_dry_run)
+        self.preset_name = tk.StringVar(root)
 
         root.title(i18n.tr("app.name"))
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        self._configure_styles()
         self._build()
+        apply_theme(root, controller.settings.theme)
         self._load_last()
         self.refresh()
 
     # -- Construction ------------------------------------------------------------------------------
-
-    def _configure_styles(self) -> None:
-        style = ttk.Style(self.root)
-        family = font.nametofont("TkFixedFont", root=self.root).actual("family")
-        style.configure("Countdown.TLabel", font=(family, 36, "bold"))
-        style.configure("Simulation.TLabel", foreground="#b35c00")
-        style.configure("Error.TLabel", foreground="#b00020")
 
     def _build(self) -> None:
         body = ttk.Frame(self.root, padding=16)
@@ -140,7 +138,12 @@ class MainWindow:
         self.cancel_button = ttk.Button(
             main_buttons, text=i18n.tr("ui.cancel"), command=self.cancel
         )
-        for column, button in enumerate((self.start_button, self.pause_button, self.cancel_button)):
+        self.relaunch_button = ttk.Button(
+            main_buttons, text=i18n.tr("ui.relaunch"), command=self.relaunch
+        )
+        for column, button in enumerate(
+            (self.start_button, self.pause_button, self.cancel_button, self.relaunch_button)
+        ):
             button.grid(row=0, column=column, padx=4)
 
         adjust = ttk.Frame(body)
@@ -169,8 +172,26 @@ class MainWindow:
 
         self.feedback_label = label(17, "Error.TLabel")
 
+        ttk.Separator(body).grid(row=18, column=0, columnspan=3, sticky="ew", pady=6)
+        presets = ttk.Frame(body)
+        presets.grid(row=19, column=0, columnspan=3, sticky="ew")
+        ttk.Label(presets, text=i18n.tr("ui.preset")).grid(row=0, column=0, padx=(0, 8))
+        self.preset_box = ttk.Combobox(presets, textvariable=self.preset_name, state="readonly")
+        self.preset_box.grid(row=0, column=1, sticky="ew")
+        self.preset_box.bind("<<ComboboxSelected>>", lambda event: self.load_preset())
+        presets.columnconfigure(1, weight=1)
+        self.save_preset_button = ttk.Button(
+            presets, text=i18n.tr("ui.preset.save"), command=self.save_preset
+        )
+        self.save_preset_button.grid(row=0, column=2, padx=4)
+        self.delete_preset_button = ttk.Button(
+            presets, text=i18n.tr("ui.preset.delete"), command=self.delete_preset
+        )
+        self.delete_preset_button.grid(row=0, column=3)
+        self._list_presets()
+
         footer = ttk.Frame(body)
-        footer.grid(row=18, column=0, columnspan=3, sticky="e", pady=(8, 0))
+        footer.grid(row=20, column=0, columnspan=3, sticky="e", pady=(8, 0))
         ttk.Button(footer, text=i18n.tr("ui.history"), command=self.show_history).grid(
             row=0, column=0, padx=4
         )
@@ -203,14 +224,8 @@ class MainWindow:
         self._show_action_fields()
 
     def _load_last(self) -> None:
-        last = self.controller.settings.last
-        if last is None:
-            return
-        form = presenter.form_from_request(last)
-        if form is not None:
-            self.spec.set(last.spec)
-            self.load_form(form)
-            self.dry_run.set(last.dry_run or self.controller.force_dry_run)
+        if self.controller.settings.last is not None:
+            self._load_request(self.controller.settings.last)
 
     def _read_action(self) -> Action:
         form = presenter.ActionForm(
@@ -245,6 +260,61 @@ class MainWindow:
         self._run(
             lambda: self.controller.start(self.spec.get(), self._read_action(), self.dry_run.get())
         )
+
+    def relaunch(self) -> None:
+        def command() -> None:
+            self.controller.relaunch_last()
+            self._load_last()
+
+        self._run(command)
+
+    # -- Préréglages -------------------------------------------------------------------------------
+
+    def _list_presets(self) -> None:
+        names = [preset.name for preset in self.controller.settings.presets]
+        self.preset_box.configure(values=names)
+        if self.preset_name.get() not in names:
+            self.preset_name.set("")
+
+    def _load_request(self, request: TimerRequest) -> bool:
+        """Remplit le formulaire ; faux si l'action n'existe pas sur ce système."""
+        form = presenter.form_from_request(request)
+        if form is None or form.action_id not in self._choices.values():
+            return False
+        self.spec.set(request.spec)
+        self.load_form(form)
+        self.dry_run.set(request.dry_run or self.controller.force_dry_run)
+        return True
+
+    def load_preset(self) -> None:
+        """Choisir un préréglage remplit le formulaire sans démarrer."""
+        preset = self.controller.find_preset(self.preset_name.get())
+        if preset is None:
+            return
+        loaded = self._load_request(preset.request)
+        text = "" if loaded else i18n.tr("ui.error.preset_unavailable")
+        self.feedback_label.configure(text=text, style="Error.TLabel")
+
+    def save_preset(self) -> None:
+        name = self.prompts.ask_preset_name(self.root, self.preset_name.get())
+        if not name:
+            return
+
+        def command() -> None:
+            self.controller.save_preset(
+                name, self.spec.get(), self._read_action(), self.dry_run.get()
+            )
+            self._list_presets()
+            self.preset_name.set(name)
+
+        self._run(command)
+
+    def delete_preset(self) -> None:
+        def command() -> None:
+            self.controller.delete_preset(self.preset_name.get())
+            self._list_presets()
+
+        self._run(command)
 
     def toggle_pause(self) -> None:
         paused = self.pause_button.cget("text") == i18n.tr("ui.resume")
@@ -281,12 +351,15 @@ class MainWindow:
     def show_settings(self) -> SettingsDialog:
         settings = self.controller.settings
 
-        def save(grace: str, warnings: str, sound: bool) -> str | None:
+        def save(grace: str, warnings: str, sound: bool, theme: str) -> str | None:
             try:
-                updated = presenter.parse_settings(self.controller.settings, grace, warnings, sound)
+                updated = presenter.parse_settings(
+                    self.controller.settings, grace, warnings, sound, theme
+                )
                 self.controller.update_settings(updated)
             except (ValueError, OSError) as error:
                 return str(error)
+            apply_theme(self.root, theme)
             return None
 
         return SettingsDialog(
@@ -294,6 +367,7 @@ class MainWindow:
             str(settings.grace_seconds),
             presenter.warnings_to_text(settings.warning_seconds),
             settings.sound,
+            settings.theme,
             save,
         )
 
@@ -328,13 +402,18 @@ class MainWindow:
         self.tick()
 
     def tick(self) -> None:
+        if self._show_requested():
+            self.show()
         self.handle_events(self.controller.tick())
         self.refresh()
 
     def handle_events(self, events: list[ControllerEvent]) -> None:
         for event in events:
-            if isinstance(event, GraceStarted) and self.grace_dialog is not None:
-                self.grace_dialog.show()
+            if isinstance(event, GraceStarted):
+                if self.controller.settings.sound:
+                    self.root.bell()
+                if self.grace_dialog is not None:
+                    self.grace_dialog.show()
             elif isinstance(event, ActionFinished):
                 self._show_result(event)
 
@@ -366,6 +445,10 @@ class MainWindow:
         )
         enabled = [
             (self.start_button, view.can_start),
+            (
+                self.relaunch_button,
+                view.can_start and self.controller.settings.last is not None,
+            ),
             (self.pause_button, view.can_pause),
             (self.cancel_button, view.can_cancel),
             (self.set_button, view.can_adjust),
@@ -393,8 +476,11 @@ class MainWindow:
         self.grace_dialog.update_view(view)
 
     def show(self) -> None:
+        """Ramène la fenêtre (second lancement de l'application)."""
         bring_to_front(self.root)
         self.root.attributes("-topmost", False)
+        if self.grace_dialog is not None:
+            self.grace_dialog.show()
 
     def close(self) -> None:
         if self.controller.snapshot().active:

@@ -2,94 +2,19 @@
 
 from __future__ import annotations
 
-import contextlib
-from collections.abc import Callable, Iterator
-from datetime import UTC, timedelta
-from pathlib import Path
+from datetime import timedelta
 
 import pytest
 
-from fakes import FakeClock, FakeRunner
+from gui_helpers import disabled, power_calls, run_for, select
 from minuteur.actions import Notify, RunScript, Shutdown
-from minuteur.app.controller import TimerController
 from minuteur.core.timer import TimerState
-from minuteur.system.windows import WindowsBackend
 
 tk = pytest.importorskip("tkinter")
 
-from minuteur.ui.gui import dialogs, main_window  # noqa: E402
+from minuteur.ui.gui import dialogs  # noqa: E402
 
 pytestmark = pytest.mark.gui
-
-
-class FakePrompts:
-    def __init__(self) -> None:
-        self.close_choice: str | None = None
-        self.execute = False
-        self.script = ""
-        self.questions: list[str] = []
-
-    def ask_close(self, master) -> str | None:
-        self.questions.append("close")
-        return self.close_choice
-
-    def ask_execute_pending(self, master, message: str) -> bool:
-        self.questions.append(message)
-        return self.execute
-
-    def choose_script(self, master, extensions) -> str:
-        return self.script
-
-
-@pytest.fixture(autouse=True)
-def _keep_windows_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(dialogs, "bring_to_front", lambda window: window.withdraw())
-
-
-@pytest.fixture
-def root() -> Iterator[tk.Tk]:
-    root = tk.Tk()
-    root.withdraw()
-    yield root
-    with contextlib.suppress(tk.TclError):  # déjà fermée par le test
-        root.destroy()
-
-
-@pytest.fixture
-def runner() -> FakeRunner:
-    return FakeRunner()
-
-
-@pytest.fixture
-def make(tmp_path: Path, root: tk.Tk, clock: FakeClock, runner: FakeRunner) -> Callable:
-    def build(**kwargs):
-        backend = WindowsBackend(env={}, hibernate_enabled=lambda: False)
-        controller = TimerController(
-            tmp_path, backend, runner, clock, spawn=lambda job: job(), tz=UTC, **kwargs
-        )
-        return main_window.MainWindow(root, controller, FakePrompts(), now=clock.now)
-
-    return build
-
-
-def run_for(window, clock: FakeClock, seconds: int) -> None:
-    for _ in range(seconds):
-        clock.advance(1)
-        window.tick()
-
-
-def disabled(button) -> bool:
-    return button.instate(["disabled"])
-
-
-def select(window, action_id: str) -> None:
-    from minuteur.ui.gui.presenter import ActionForm
-
-    window.load_form(ActionForm(action_id))
-
-
-def power_calls(runner: FakeRunner) -> list:
-    return [call for call in runner.calls if any("shutdown.exe" in part for part in call.args)]
 
 
 def test_initial_state(make) -> None:
@@ -319,6 +244,7 @@ def test_history_dialog(make) -> None:
 def test_settings_dialog(make) -> None:
     window = make()
     dialog = window.show_settings()
+    assert dialog.theme.get() == "Clair"
     dialog.grace.set("abc")
     dialog.save()
     assert dialog.winfo_exists() and dialog.error.cget("text")
@@ -350,7 +276,7 @@ def test_prompts(root, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_real_bring_to_front(root, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.undo()
+    monkeypatch.undo()  # rétablit la vraie fonction, remplacée par la fixture « root »
     calls = []
     for name in ("deiconify", "attributes", "lift", "focus_force"):
         monkeypatch.setattr(root, name, lambda *args, n=name: calls.append(n))

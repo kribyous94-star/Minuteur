@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from minuteur.app import i18n
+from minuteur.storage.settings import THEMES
 from minuteur.ui.gui import presenter
 
 
@@ -141,7 +142,7 @@ class HistoryDialog(tk.Toplevel):
 
 
 class SettingsDialog(tk.Toplevel):
-    """``on_save(grâce, avertissements, son)`` renvoie un message d'erreur, ou ``None``."""
+    """``on_save(grâce, avertissements, son, thème)`` renvoie un message d'erreur, ou ``None``."""
 
     def __init__(
         self,
@@ -149,7 +150,8 @@ class SettingsDialog(tk.Toplevel):
         grace: str,
         warnings: str,
         sound: bool,
-        on_save: Callable[[str, str, bool], str | None],
+        theme: str,
+        on_save: Callable[[str, str, bool, str], str | None],
     ) -> None:
         super().__init__(master)
         self.title(i18n.tr("ui.settings.title"))
@@ -158,6 +160,8 @@ class SettingsDialog(tk.Toplevel):
         self.grace = tk.StringVar(self, grace)
         self.warnings = tk.StringVar(self, warnings)
         self.sound = tk.BooleanVar(self, sound)
+        self._themes = {i18n.tr(f"ui.theme.{name}"): name for name in THEMES}
+        self.theme = tk.StringVar(self, i18n.tr(f"ui.theme.{theme}"))
         body = ttk.Frame(self, padding=16)
         body.grid(sticky="nsew")
         for row, (key, variable) in enumerate(
@@ -168,14 +172,27 @@ class SettingsDialog(tk.Toplevel):
         ttk.Checkbutton(body, text=i18n.tr("ui.settings.sound"), variable=self.sound).grid(
             row=2, column=0, sticky="w"
         )
+        ttk.Label(body, text=i18n.tr("ui.settings.theme")).grid(row=3, column=0, sticky="w")
+        ttk.Combobox(
+            body,
+            textvariable=self.theme,
+            values=list(self._themes),
+            state="readonly",
+            width=10,
+        ).grid(row=3, column=1, padx=8, pady=2)
         self.error = ttk.Label(body, style="Error.TLabel", wraplength=360)
-        self.error.grid(row=3, column=0, columnspan=2)
+        self.error.grid(row=4, column=0, columnspan=2)
         ttk.Button(body, text=i18n.tr("ui.settings.save"), command=self.save).grid(
-            row=4, column=0, columnspan=2, pady=(8, 0)
+            row=5, column=0, columnspan=2, pady=(8, 0)
         )
 
     def save(self) -> None:
-        message = self._on_save(self.grace.get(), self.warnings.get(), self.sound.get())
+        message = self._on_save(
+            self.grace.get(),
+            self.warnings.get(),
+            self.sound.get(),
+            self._themes[self.theme.get()],
+        )
         if message is None:
             self.destroy()
         else:
@@ -196,6 +213,15 @@ class Prompts:
         return messagebox.askyesno(
             i18n.tr("ui.pending.title"), message, default=messagebox.NO, parent=master
         )
+
+    def ask_preset_name(self, master: tk.Misc, initial: str) -> str:
+        name = simpledialog.askstring(
+            i18n.tr("ui.preset"),
+            i18n.tr("ui.preset.name"),
+            initialvalue=initial,
+            parent=master,
+        )
+        return (name or "").strip()
 
     def choose_script(self, master: tk.Misc, extensions: tuple[str, ...]) -> str:
         patterns = " ".join(f"*{extension}" for extension in extensions)

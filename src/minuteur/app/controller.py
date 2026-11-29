@@ -41,7 +41,7 @@ from minuteur.core.timer import (
 )
 from minuteur.storage.history import History, HistoryEntry
 from minuteur.storage.paths import data_dir
-from minuteur.storage.settings import Settings, SettingsStore, TimerRequest
+from minuteur.storage.settings import Preset, Settings, SettingsStore, TimerRequest
 from minuteur.storage.state import SavedTimer, StateStore
 from minuteur.system.base import SystemBackend, get_backend
 from minuteur.system.runner import CommandRunner, DryRunRunner, SubprocessRunner
@@ -102,6 +102,10 @@ class ActionInvalid(ValueError):
 
 class TimerBusy(RuntimeError):
     """Un minuteur est déjà actif ou attend une décision."""
+
+
+class NothingToRelaunch(RuntimeError):
+    """Aucun minuteur n'a encore été lancé."""
 
 
 def _start_thread(job: Callable[[], None]) -> None:
@@ -238,6 +242,36 @@ class TimerController:
         )
         self._remember(TimerRequest(spec, action.to_dict(), dry_run))
         self._save_state()
+
+    def start_request(self, request: TimerRequest) -> None:
+        """Démarre un minuteur enregistré (dernier utilisé ou préréglage)."""
+        try:
+            action = action_from_dict(request.action)
+        except ActionError as error:
+            raise ActionInvalid([Problem("unexpected", str(error))]) from error
+        self.start(request.spec, action, request.dry_run)
+
+    def relaunch_last(self) -> None:
+        if self.settings.last is None:
+            raise NothingToRelaunch("aucun minuteur précédent")
+        self.start_request(self.settings.last)
+
+    # -- Préréglages (F-08) ------------------------------------------------------------------------
+
+    def find_preset(self, name: str) -> Preset | None:
+        return next((preset for preset in self.settings.presets if preset.name == name), None)
+
+    def save_preset(self, name: str, spec: str, action: Action, dry_run: bool) -> None:
+        """Ajoute un préréglage, ou remplace celui qui porte le même nom."""
+        self.check(spec, action)
+        preset = Preset(name, TimerRequest(spec, action.to_dict(), dry_run))
+        others = [item for item in self.settings.presets if item.name != name]
+        presets = tuple(sorted([*others, preset], key=lambda item: item.name.casefold()))
+        self.update_settings(replace(self.settings, presets=presets))
+
+    def delete_preset(self, name: str) -> None:
+        presets = tuple(item for item in self.settings.presets if item.name != name)
+        self.update_settings(replace(self.settings, presets=presets))
 
     def pause(self) -> None:
         self._require_timer("pause").pause()

@@ -25,7 +25,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "tests/ui"]
 addopts = "-ra --strict-markers"
 markers = [
     "windows: test exécutable uniquement sous Windows",
@@ -45,7 +45,7 @@ src = ["src", "tests"]
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["minuteur", "fakes"]
+known-first-party = ["minuteur", "fakes", "gui_helpers"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

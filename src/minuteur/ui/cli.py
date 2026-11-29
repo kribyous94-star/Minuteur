@@ -7,10 +7,18 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TextIO
 
-from minuteur.actions import Action, Notify, RunScript, action_class, action_ids
+from minuteur.actions import (
+    Action,
+    Notify,
+    RunScript,
+    action_class,
+    action_from_dict,
+    action_ids,
+)
 from minuteur.app import formatting, i18n
 from minuteur.app.controller import (
     ActionFinished,
@@ -18,6 +26,7 @@ from minuteur.app.controller import (
     Restore,
     TimerController,
 )
+from minuteur.app.instance import instance_lock, request_show
 from minuteur.app.logging_setup import setup_logging
 from minuteur.core.durations import DurationError, format_duration
 from minuteur.core.timer import GraceStarted, TimerState, WarningReached
@@ -31,7 +40,6 @@ EXIT_USAGE = 2
 EXIT_CANCELLED = 130
 
 TICK_SECONDS = 0.2
-COMMANDS = ("start", "resume", "history", "actions")
 
 
 def _grace(text: str) -> int:
@@ -50,10 +58,16 @@ def add_subcommands(parser: argparse.ArgumentParser) -> None:
 
     start = add("start")
     resume = add("resume")
+    last = add("last")
+    preset = add("preset")
+    add("presets")
     add("history")
     add("actions")
 
-    for command in (start, resume):
+    preset.add_argument("name", help=i18n.tr("cli.help.name"))
+    for command in (last, preset):
+        command.add_argument("--replace", action="store_true", help=i18n.tr("cli.help.replace"))
+    for command in (start, resume, last, preset):
         # SUPPRESS : ne pas écraser un « --dry-run » placé avant la sous-commande.
         command.add_argument(
             "--dry-run",
@@ -181,6 +195,16 @@ def _print_history(controller: TimerController, console: Console) -> int:
     return EXIT_OK
 
 
+def _print_presets(controller: TimerController, console: Console) -> int:
+    if not controller.settings.presets:
+        console.line(i18n.tr("cli.no_presets"))
+    for preset in controller.settings.presets:
+        action = i18n.action_label(str(preset.request.action.get("id")))
+        note = f"  ({i18n.tr('outcome.simulated').lower()})" if preset.request.dry_run else ""
+        console.line(f"{preset.name}  —  {preset.request.spec}  {action}{note}")
+    return EXIT_OK
+
+
 def _print_actions(controller: TimerController, console: Console) -> int:
     for action_id in action_ids():
         probe = action_class(action_id).from_dict({"id": action_id, "path": ""})
@@ -214,12 +238,50 @@ def _start(
     except Exception as error:
         console.line(formatting.describe_error(error))
         return EXIT_USAGE if isinstance(error, DurationError) else EXIT_ERROR
+    return _announce(controller, console, sleep)
+
+
+def _start_saved(
+    args: argparse.Namespace,
+    controller: TimerController,
+    console: Console,
+    sleep: Callable[[float], None],
+) -> int:
+    """Commandes ``last`` et ``preset``."""
+    if args.command == "preset":
+        preset = controller.find_preset(args.name)
+        if preset is None:
+            console.line(i18n.tr("cli.error.unknown_preset", name=args.name))
+            return EXIT_USAGE
+        request = preset.request
+    else:
+        request = controller.settings.last
+        if request is None:
+            console.line(i18n.tr("ui.error.no_last"))
+            return EXIT_ERROR
+    if controller.has_saved_timer() and not args.replace:
+        console.line(i18n.tr("cli.saved_timer"))
+        return EXIT_ERROR
+    if getattr(args, "dry_run", False):
+        request = replace(request, dry_run=True)
+    try:
+        controller.check(request.spec, action_from_dict(request.action))
+        if args.replace:
+            controller.discard_saved_timer()
+        controller.start_request(request)
+    except Exception as error:
+        console.line(formatting.describe_error(error))
+        return EXIT_ERROR
+    return _announce(controller, console, sleep)
+
+
+def _announce(controller: TimerController, console: Console, sleep: Callable[[float], None]) -> int:
     snapshot = controller.snapshot()
-    assert snapshot.deadline is not None
+    assert snapshot.deadline is not None and snapshot.action is not None
     console.line(
         i18n.tr(
             "cli.started",
-            action=i18n.describe_action(action),
+            action=i18n.describe_action(snapshot.action),
             time=formatting.format_instant(snapshot.deadline, datetime.now(UTC)),
         )
     )
@@ -281,6 +343,19 @@ def run_cli(
         return _print_history(controller, console)
     if args.command == "actions":
         return _print_actions(controller, console)
-    if args.command == "resume":
-        return _resume(controller, console, sleep, ask)
-    return _start(args, controller, console, sleep)
+    if args.command == "presets":
+        return _print_presets(controller, console)
+
+    lock = instance_lock(controller.directory)
+    if not lock.acquire():
+        console.line(i18n.tr("cli.already_running"))
+        request_show(controller.directory)
+        return EXIT_ERROR
+    try:
+        if args.command == "resume":
+            return _resume(controller, console, sleep, ask)
+        if args.command == "start":
+            return _start(args, controller, console, sleep)
+        return _start_saved(args, controller, console, sleep)
+    finally:
+        lock.release()

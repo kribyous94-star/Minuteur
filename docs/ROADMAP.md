@@ -14,7 +14,7 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
 - [x] **Phase 4 — Interface graphique** : fenêtre principale, dialogue de grâce, confirmation à la fermeture,
       textes centralisés. F-06, F-24, F-30, F-32.
 - [x] **Phase 5 — Ligne de commande** : `minuteur start …`, décompte terminal, codes de sortie. F-31.
-- [ ] **Phase 6 — Finitions** : préréglages, relance du dernier minuteur, instance unique, sons, thème.
+- [x] **Phase 6 — Finitions** : préréglages, relance du dernier minuteur, instance unique, sons, thème.
       F-07, F-08, F-25, F-33.
 - [ ] **Phase 7 — Distribution** : exécutables PyInstaller (Windows et Linux), guide utilisateur dans le
       README, recette manuelle complète, tag `v1.0.0`. NF-09.

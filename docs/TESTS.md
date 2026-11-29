@@ -84,3 +84,6 @@ Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 | 13 | Délai de grâce avec l'application réduite et une autre fenêtre au premier plan | Le dialogue apparaît devant | ☐ | ☐ |
 | 14 | Mettre l'ordinateur en veille pendant un décompte, le réveiller après l'échéance | Délai de grâce complet avant l'action | ☐ | ☐ |
 | 15 | Notification seule, et avertissements à 5 min / 1 min | Notification système et son | ☐ | ☐ |
+| 16 | Lancer l'application une seconde fois, fenêtre réduite | La première fenêtre revient, pas de seconde | ☐ | ☐ |
+| 17 | Enregistrer un préréglage, redémarrer l'application, le choisir | Formulaire rempli, rien ne démarre | ☐ | ☐ |
+| 18 | Thème sombre dans les réglages | Toutes les fenêtres lisibles | ☐ | ☐ |

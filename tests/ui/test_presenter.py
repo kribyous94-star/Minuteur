@@ -209,10 +209,10 @@ def test_history_rows_newest_first() -> None:
 
 def test_settings_form() -> None:
     current = Settings(theme="dark")
-    updated = presenter.parse_settings(current, " 10 ", "1; 10, 0.5", False)
+    updated = presenter.parse_settings(current, " 10 ", "1; 10, 0.5", False, "dark")
     assert updated == Settings(10, (600, 60, 30), False, "dark")
     assert presenter.warnings_to_text(updated.warning_seconds) == "10, 1, 0.5"
-    assert presenter.parse_settings(current, "0", "", True).warning_seconds == ()
+    assert presenter.parse_settings(current, "0", "", True, "light").warning_seconds == ()
 
 
 @pytest.mark.parametrize(
@@ -221,4 +221,4 @@ def test_settings_form() -> None:
 )
 def test_settings_form_rejects(grace: str, warnings: str) -> None:
     with pytest.raises(ValueError):
-        presenter.parse_settings(Settings(), grace, warnings, True)
+        presenter.parse_settings(Settings(), grace, warnings, True, "light")

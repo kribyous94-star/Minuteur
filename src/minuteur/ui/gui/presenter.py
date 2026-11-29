@@ -151,7 +151,9 @@ def warnings_to_text(seconds: tuple[int, ...]) -> str:
     return ", ".join(f"{value / 60:g}" for value in seconds)
 
 
-def parse_settings(current: Settings, grace: str, warnings: str, sound: bool) -> Settings:
+def parse_settings(
+    current: Settings, grace: str, warnings: str, sound: bool, theme: str
+) -> Settings:
     """Réglages saisis : délai de grâce en secondes, avertissements en minutes (« 5, 1 »)."""
     try:
         grace_seconds = int(grace.strip())
@@ -167,7 +169,7 @@ def parse_settings(current: Settings, grace: str, warnings: str, sound: bool) ->
         grace_seconds=grace_seconds,
         warning_seconds=tuple(sorted(set(warning_seconds), reverse=True)),
         sound=sound,
-        theme=current.theme,
+        theme=theme,
         presets=current.presets,
         last=current.last,
     )

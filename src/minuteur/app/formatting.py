@@ -6,7 +6,13 @@ from datetime import datetime, timedelta, tzinfo
 
 from minuteur.actions import ActionError, Problem, action_from_dict
 from minuteur.app import i18n
-from minuteur.app.controller import ActionFinished, ActionInvalid, PendingTimer, TimerBusy
+from minuteur.app.controller import (
+    ActionFinished,
+    ActionInvalid,
+    NothingToRelaunch,
+    PendingTimer,
+    TimerBusy,
+)
 from minuteur.core.durations import DurationError
 from minuteur.core.timer import InvalidTransition
 from minuteur.storage.history import HistoryEntry
@@ -33,6 +39,8 @@ def describe_error(error: Exception) -> str:
         return "\n".join(i18n.describe_problem(problem) for problem in error.problems)
     if isinstance(error, ArgumentSyntaxError):
         return i18n.tr("ui.error.arguments")
+    if isinstance(error, NothingToRelaunch):
+        return i18n.tr("ui.error.no_last")
     if isinstance(error, TimerBusy):
         return i18n.tr("ui.error.busy")
     if isinstance(error, InvalidTransition):

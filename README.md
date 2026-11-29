@@ -35,6 +35,15 @@ Retirez-la pour un usage réel.
 Pendant le décompte : **Pause / Reprendre**, **Annuler**, boutons **−5 à +15 min**, **Fixer le temps
 restant** (avec la durée saisie) et **Changer l'action**.
 
+### Préréglages et relance
+
+**Relancer le dernier** redémarre le minuteur précédent. **Enregistrer…** conserve la saisie, l'action et le
+mode simulation sous un nom ; choisir un préréglage remplit le formulaire sans démarrer.
+
+Les **Réglages** portent sur le délai de grâce, les avertissements, le son et le thème clair ou sombre.
+
+Une seule instance tourne à la fois : relancer l'application ramène la fenêtre existante.
+
 ### Avant l'action
 
 - Des notifications préviennent 5 min et 1 min avant l'échéance (réglable).
@@ -70,6 +79,9 @@ Le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule.
 .venv\Scripts\python -m minuteur start 5m --action notify --message "Le thé est prêt"
 .venv\Scripts\python -m minuteur actions
 .venv\Scripts\python -m minuteur history
+.venv\Scripts\python -m minuteur last
+.venv\Scripts\python -m minuteur presets
+.venv\Scripts\python -m minuteur preset "Nuit"
 ```
 
 Options de `start` : `--grace SECONDES` (0 = aucun), `--no-sound`, `--dry-run`, `--replace`. Si un minuteur a
@@ -85,7 +97,6 @@ Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Mi
 
 ## Fonctionnalités prévues (v1)
 
-- Préréglages, relance du dernier minuteur, instance unique, thème sombre.
 - Exécutables autonomes.
 
 ## Documentation

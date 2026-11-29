@@ -21,6 +21,7 @@ def run_gui(force_dry_run: bool = False) -> int:
         return 1
 
     from minuteur.app.controller import TimerController
+    from minuteur.app.instance import InstanceServer, instance_lock, request_show
     from minuteur.app.logging_setup import setup_logging
     from minuteur.storage.paths import data_dir
     from minuteur.system.base import get_backend
@@ -28,13 +29,40 @@ def run_gui(force_dry_run: bool = False) -> int:
 
     backend = get_backend()
     directory = data_dir(backend)
-    logger = setup_logging(directory)
-    root.report_callback_exception = lambda kind, error, trace: logger.error(
-        "erreur d'interface", exc_info=(kind, error, trace)
-    )
-    controller = TimerController(directory, backend, force_dry_run=force_dry_run)
-    window = MainWindow(root, controller)
-    window.run()
-    root.after_idle(window.restore)
-    root.mainloop()
+    lock = instance_lock(directory)
+    if not lock.acquire():
+        # Ramène la fenêtre existante ; à défaut (minuteur en ligne de commande), le dit.
+        if not request_show(directory):
+            from tkinter import messagebox
+
+            root.withdraw()
+            messagebox.showinfo(i18n.tr("app.name"), i18n.tr("ui.already_running"))
+        root.destroy()
+        return 0
+
+    try:
+        logger = setup_logging(directory)
+        root.report_callback_exception = lambda kind, error, trace: logger.error(
+            "erreur d'interface", exc_info=(kind, error, trace)
+        )
+        controller = TimerController(directory, backend, force_dry_run=force_dry_run)
+        try:
+            server = InstanceServer(directory)
+        except OSError as error:
+            logger.warning("second lancement non détectable : %s", error)
+            server = None
+        window = MainWindow(
+            root,
+            controller,
+            show_requested=server.show_requested if server else lambda: False,
+        )
+        window.run()
+        root.after_idle(window.restore)
+        try:
+            root.mainloop()
+        finally:
+            if server is not None:
+                server.close()
+    finally:
+        lock.release()
     return 0

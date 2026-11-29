@@ -7,6 +7,8 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Phase 6 : préréglages, relance du dernier minuteur, instance unique, son au délai de grâce et thème
+  clair / sombre.
 - Phase 5 : ligne de commande (`start`, `resume`, `history`, `actions`) avec décompte dans le terminal,
   `Ctrl+C` pour annuler et codes de sortie ; un fichier de données corrompu est signalé à l'écran.
 - Phase 4 : interface graphique (fenêtre principale, délai de grâce au premier plan, confirmation à la

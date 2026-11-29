@@ -61,7 +61,8 @@ Minuteur/
 │   │   ├── base.py            SystemBackend (protocole), get_backend()
 │   │   ├── windows.py         WindowsBackend
 │   │   ├── linux.py           LinuxBackend
-│   │   └── runner.py          CommandRunner, SubprocessRunner, DryRunRunner
+│   │   ├── runner.py          CommandRunner, SubprocessRunner, DryRunRunner
+│   │   └── instance_lock.py   verrou d'instance unique
 │   ├── storage/
 │   │   ├── paths.py           dossiers de données selon l'OS
 │   │   ├── settings.py        réglages + préréglages
@@ -70,11 +71,12 @@ Minuteur/
 │   ├── app/
 │   │   ├── controller.py      TimerController : orchestre tout, sans interface
 │   │   ├── formatting.py      mise en forme commune aux deux interfaces
+│   │   ├── instance.py        instance unique : verrou et demande d'affichage
 │   │   ├── logging_setup.py   journal avec rotation
 │   │   └── i18n.py            textes de l'interface (français)
 │   └── ui/
-│       ├── gui/               presenter.py (sans Tkinter), main_window.py, dialogs.py
-│       └── cli.py             sous-commandes start, resume, history, actions
+│       ├── gui/               presenter.py (sans Tkinter), main_window.py, dialogs.py, theme.py
+│       └── cli.py             sous-commandes start, resume, last, preset, presets, history, actions
 └── tests/                     miroir de src/minuteur
 ```
 
@@ -185,6 +187,7 @@ plan est faite par Tkinter (`-topmost`), identique sur les deux OS.
 | Fichier | Contenu |
 |---|---|
 | `settings.json` | délai de grâce, avertissements, son, thème, préréglages, dernier minuteur |
+| `instance.lock`, `instance.json` | instance unique |
 | `state.json` | minuteur actif : état, échéance UTC, restant si en pause, action sérialisée |
 | `history.jsonl` | une ligne par minuteur terminé : `executed`, `simulated`, `failed`, `cancelled`, `abandoned` |
 | `minuteur.log` | journal avec rotation |
@@ -200,7 +203,7 @@ illisible est renommé en `.corrompu` et remplacé par les valeurs par défaut.
 `TimerController` est l'unique point d'entrée des interfaces :
 
 ```
-start(spec, action, dry_run) · pause() · resume() · cancel() · add(delta) · set_remaining(d)
+start(spec, action, dry_run) · relaunch_last() · save_preset() · delete_preset() · pause() · resume() · cancel() · add(delta) · set_remaining(d)
 change_action(action) · postpone(delta) · fire_now() · tick() -> list[événements] · snapshot()
 restore() · resolve_pending(execute) · update_settings(settings)
 ```
@@ -219,6 +222,14 @@ délai de grâce d'au moins 30 s. Un champ `dry_run` absent ou douteux est lu co
 
 `force_dry_run=True` (option `--dry-run` de l'application) impose la simulation à tous les minuteurs, y
 compris repris. Les notifications d'avertissement et les sons restent réels.
+
+### Instance unique (F-25)
+
+L'interface graphique et les commandes `start`, `resume`, `last`, `preset` détiennent un verrou de fichier
+(`instance.lock`, libéré par l'OS même après un plantage) dans le dossier de données. L'interface ouvre en
+plus une prise réseau sur `127.0.0.1` dont le port et un jeton aléatoire sont écrits dans `instance.json` :
+un second lancement s'y connecte pour demander à la première fenêtre de revenir, puis se termine. Cette
+prise ne sait rien faire d'autre ; le fil d'écoute ne touche jamais à Tkinter.
 
 ## 9. Interfaces (`ui`)
 
