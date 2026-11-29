@@ -74,14 +74,15 @@ Une seule instance tourne à la fois : relancer l'application ramène la fenêtr
 
 Sous Windows `.bat` ou `.cmd`, sous Linux `.sh`. Les arguments se séparent par des espaces ; utiliser des
 guillemets autour d'un argument qui en contient. Le script est lancé dans son propre dossier, sans fenêtre de
-console et sans clavier (un `pause` ne bloque pas), avec un délai maximal d'une heure. Son code de retour et
+console et sans clavier (un `pause` ne bloque pas). Il est arrêté au bout d'un **délai maximal** de 60 minutes,
+réglable (« Délai max » ou `--timeout MINUTES`, `0` = aucun). Son code de retour et
 la fin de sa sortie sont consignés. Sous Windows, les caractères `& | < > ^ % ! "` sont refusés dans le
 chemin et les arguments, car `cmd.exe` les interpréterait. Des scripts inoffensifs pour essayer se trouvent
 dans [examples/](examples/).
 
 ### Fermeture et reprise
 
-Fermer la fenêtre avec un minuteur actif propose d'annuler le minuteur, de le laisser tourner (fenêtre
+Fermer la fenêtre pendant qu'une action s'exécute demande confirmation. Fermer la fenêtre avec un minuteur actif propose d'annuler le minuteur, de le laisser tourner (fenêtre
 réduite) ou de revenir. Si l'application s'arrête autrement (plantage, redémarrage), le minuteur reprend au
 lancement suivant ; si son échéance est passée, l'application **demande** quoi faire.
 
@@ -101,7 +102,7 @@ Le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule.
 .venv\Scripts\python -m minuteur preset "Nuit"
 ```
 
-Options de `start` : `--grace SECONDES` (0 = aucun), `--no-sound`, `--dry-run`, `--replace`. Si un minuteur a
+Options de `start` : `--grace SECONDES` (0 = aucun), `--timeout MINUTES` (scripts), `--no-sound`, `--dry-run`, `--replace`. Si un minuteur a
 été interrompu, `minuteur resume` le reprend (et demande confirmation si son échéance est passée) ;
 `start --replace` l'abandonne.
 
@@ -116,6 +117,7 @@ Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Mi
 
 | Document | Contenu |
 |---|---|
+| [À faire](docs/A_FAIRE.md) | Ce qui reste à faire à la main avant la v1.0.0 |
 | [Cahier des charges](docs/CAHIER_DES_CHARGES.md) | Besoin, exigences, critères d'acceptation |
 | [Architecture](docs/ARCHITECTURE.md) | Choix techniques, couches, machine à états |
 | [Feuille de route](docs/ROADMAP.md) | Phases et avancement |

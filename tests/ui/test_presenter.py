@@ -202,8 +202,8 @@ def test_history_rows_newest_first() -> None:
         HistoryEntry(NOW, NOW + MIN, {"id": "disparue"}, "failed", returncode=2),
     ]
     assert formatting.history_rows(entries, UTC) == [
-        ("15/01/2026 12:01", "disparue", "Échec", "2"),
-        ("15/01/2026 12:00", "Éteindre", "Annulé", ""),
+        ("15/01/2026 12:00", "", "15/01/2026 12:01", "disparue", "Échec", "2"),
+        ("15/01/2026 12:00", "", "15/01/2026 12:00", "Éteindre", "Annulé", ""),
     ]
 
 

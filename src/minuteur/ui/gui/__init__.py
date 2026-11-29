@@ -32,13 +32,15 @@ def run_gui(force_dry_run: bool = False) -> int:
     lock = instance_lock(directory)
     if not lock.acquire():
         # Ramène la fenêtre existante ; à défaut (minuteur en ligne de commande), le dit.
-        if not request_show(directory):
+        shown = request_show(directory)
+        if force_dry_run or not shown:
             from tkinter import messagebox
 
             root.withdraw()
-            messagebox.showinfo(i18n.tr("app.name"), i18n.tr("ui.already_running"))
+            key = "ui.dry_run_not_applied" if force_dry_run else "ui.already_running"
+            messagebox.showwarning(i18n.tr("app.name"), i18n.tr(key))
         root.destroy()
-        return 0
+        return 1 if force_dry_run else 0
 
     try:
         logger = setup_logging(directory)
@@ -63,6 +65,7 @@ def run_gui(force_dry_run: bool = False) -> int:
         finally:
             if server is not None:
                 server.close()
+            controller.wait_for_actions()  # le verrou reste pris tant qu'un script tourne
     finally:
         lock.release()
     return 0

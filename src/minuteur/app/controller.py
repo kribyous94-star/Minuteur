@@ -108,6 +108,10 @@ class NothingToRelaunch(RuntimeError):
     """Aucun minuteur n'a encore été lancé."""
 
 
+class StateNotSaved(RuntimeError):
+    """Le minuteur est annulé, mais son fichier d'état n'a pas pu être effacé."""
+
+
 def _start_thread(job: Callable[[], None]) -> None:
     # Fil non « daemon » : fermer la fenêtre n'interrompt pas un script en cours.
     threading.Thread(target=job, daemon=False).start()
@@ -145,9 +149,11 @@ class TimerController:
         self._pending: PendingTimer | None = None
         self._results: queue.SimpleQueue[ActionFinished] = queue.SimpleQueue()
         self._executing = 0
-        # Réglages valables pour cette exécution seulement (ligne de commande).
-        self.grace_override: int | None = None
-        self.sound_override: bool | None = None
+        self._running: list[threading.Event] = []
+        self._deadline: datetime | None = None  # dernière échéance connue, pour l'historique
+        # Options propres au minuteur courant (ligne de commande).
+        self._grace_override: int | None = None
+        self._sound_override: bool | None = None
 
     # -- Lecture -----------------------------------------------------------------------------------
 
@@ -197,6 +203,7 @@ class TimerController:
         if saved is None:
             return
         self._state_store.clear()
+        self._deadline = saved.deadline
         _logger.info("minuteur enregistré abandonné : %s", saved.action)
         try:
             action = action_from_dict(saved.action)
@@ -214,7 +221,15 @@ class TimerController:
 
     # -- Commandes ---------------------------------------------------------------------------------
 
-    def start(self, spec: str, action: Action, dry_run: bool = False) -> None:
+    def start(
+        self,
+        spec: str,
+        action: Action,
+        dry_run: bool = False,
+        *,
+        grace_seconds: int | None = None,
+        sound: bool | None = None,
+    ) -> None:
         """Démarre depuis une saisie (« 1h30 », « 23:30 »).
 
         Lève :class:`~minuteur.core.durations.DurationError`, :class:`ActionInvalid` ou
@@ -224,6 +239,8 @@ class TimerController:
             raise TimerBusy("un minuteur existe déjà")
         parsed = parse_spec(spec)
         self._check_action(action)
+        self._grace_override, self._sound_override = grace_seconds, sound
+        self._deadline = None
         timer = self._new_timer(action)
         if isinstance(parsed, time):
             timer.start_at(next_occurrence(parsed, self._clock.now(), self._tz))
@@ -251,10 +268,12 @@ class TimerController:
             raise ActionInvalid([Problem("unexpected", str(error))]) from error
         self.start(request.spec, action, request.dry_run)
 
-    def relaunch_last(self) -> None:
-        if self.settings.last is None:
+    def relaunch_last(self, dry_run: bool = False) -> None:
+        """Relance le dernier minuteur ; ``dry_run`` peut ajouter la simulation, jamais l'ôter."""
+        last = self.settings.last
+        if last is None:
             raise NothingToRelaunch("aucun minuteur précédent")
-        self.start_request(self.settings.last)
+        self.start_request(replace(last, dry_run=last.dry_run or dry_run))
 
     # -- Préréglages (F-08) ------------------------------------------------------------------------
 
@@ -298,6 +317,10 @@ class TimerController:
         if dry_run is not None:
             self._dry_run = dry_run or self.force_dry_run
         timer.set_grace_period(*self._grace_for(action))
+        last = self.settings.last
+        if last is not None:  # « relancer » doit reprendre ce qui a été réellement programmé
+            simulated = last.dry_run if dry_run is None else dry_run
+            self._remember(replace(last, action=action.to_dict(), dry_run=simulated))
         self._changed(f"action changée : {action.to_dict()}")
 
     def postpone(self, delta: timedelta) -> None:
@@ -308,8 +331,10 @@ class TimerController:
         timer = self._require_timer("cancel")
         timer.cancel()
         _logger.info("annulation")
-        self._state_store.clear()
+        cleared = self._clear_state()
         self._record("cancelled", self._action, self._dry_run, self._started_at)
+        if not cleared:
+            raise StateNotSaved("état non effacé")
 
     def fire_now(self) -> list[ControllerEvent]:
         events = self._require_timer("fire_now").fire_now()
@@ -334,9 +359,11 @@ class TimerController:
             action = action_from_dict(saved.action)
         except ActionError as error:
             _logger.warning("minuteur enregistré illisible, abandonné : %s", error)
-            self._state_store.clear()
+            self._clear_state()
             return Restore.NOTHING
         dry_run = saved.dry_run or self.force_dry_run
+        self._grace_override, self._sound_override = saved.grace_seconds, saved.sound
+        self._deadline = saved.deadline
         now = self._clock.now()
         running = saved.state == "running" and saved.deadline is not None and saved.deadline > now
         if saved.state != "paused" and not running:
@@ -365,7 +392,7 @@ class TimerController:
         self._pending = None
         if not execute:
             _logger.info("minuteur échu abandonné")
-            self._state_store.clear()
+            self._clear_state()
             self._record("abandoned", pending.action, pending.dry_run, pending.started_at)
             return []
         _, late_grace = self._grace_for(pending.action)
@@ -375,7 +402,20 @@ class TimerController:
         self._dry_run, self._started_at = pending.dry_run, pending.started_at
         return self._handle(timer.tick())
 
+    def wait_for_actions(self) -> None:
+        """Attend la fin des actions lancées (avant de libérer le verrou d'instance)."""
+        for done in self._running:
+            done.wait()
+
     # -- Interne -----------------------------------------------------------------------------------
+
+    def _clear_state(self) -> bool:
+        try:
+            self._state_store.clear()
+        except OSError as error:
+            _logger.warning("état non effacé : %s", error)
+            return False
+        return True
 
     def _load(self, path: Path, load: Callable[[], T]) -> T:
         existed = path.exists()
@@ -394,8 +434,8 @@ class TimerController:
         if not action.destructive:
             return timedelta(0), timedelta(0)
         seconds = self.settings.grace_seconds
-        if self.grace_override is not None:
-            seconds = self.grace_override
+        if self._grace_override is not None:
+            seconds = self._grace_override
         grace = timedelta(seconds=seconds)
         return grace, max(grace, DEFAULT_GRACE)
 
@@ -422,6 +462,8 @@ class TimerController:
     def _save_state(self) -> None:
         timer = self._timer
         assert timer is not None and self._action is not None and self._started_at is not None
+        if timer.deadline is not None:
+            self._deadline = timer.deadline
         try:
             self._state_store.save(
                 SavedTimer(
@@ -431,6 +473,8 @@ class TimerController:
                     action=self._action.to_dict(),
                     dry_run=self._dry_run,
                     started_at=self._started_at,
+                    grace_seconds=self._grace_override,
+                    sound=self._sound_override,
                 )
             )
         except OSError as error:  # le minuteur continue même si le disque refuse l'écriture
@@ -459,6 +503,7 @@ class TimerController:
                     dry_run=dry_run,
                     returncode=None if result is None else result.returncode,
                     output=output,
+                    deadline=self._deadline,
                 )
             )
         except OSError as error:
@@ -477,7 +522,7 @@ class TimerController:
         return list(events)
 
     def _sound_enabled(self) -> bool:
-        return self.settings.sound if self.sound_override is None else self.sound_override
+        return self.settings.sound if self._sound_override is None else self._sound_override
 
     def _warn(self, threshold: timedelta) -> None:
         assert self._action is not None
@@ -498,13 +543,12 @@ class TimerController:
         action, dry_run, started_at = self._action, self._dry_run, self._started_at
         assert action is not None
         # Effacé avant d'exécuter : après une extinction, rien ne doit être proposé au redémarrage.
-        try:
-            self._state_store.clear()
-        except OSError as error:
-            _logger.warning("état non effacé : %s", error)
+        self._clear_state()
         runner = DryRunRunner(_logger) if dry_run else self._runner
         _logger.info("exécution : %s%s", action.to_dict(), " (simulation)" if dry_run else "")
         self._executing += 1
+        done = threading.Event()
+        self._running.append(done)
 
         def job() -> None:
             try:
@@ -523,5 +567,6 @@ class TimerController:
             )
             self._record(outcome, action, dry_run, started_at, result)
             self._results.put(ActionFinished(action, result))
+            done.set()
 
         self._spawn(job)

@@ -28,6 +28,7 @@ class HistoryEntry:
     dry_run: bool = False
     returncode: int | None = None
     output: str = ""
+    deadline: datetime | None = None
 
 
 class History:
@@ -41,6 +42,7 @@ class History:
                 "version": 1,
                 "started_at": entry.started_at.isoformat(),
                 "ended_at": entry.ended_at.isoformat(),
+                "deadline": None if entry.deadline is None else entry.deadline.isoformat(),
                 "action": entry.action,
                 "outcome": entry.outcome,
                 "dry_run": entry.dry_run,
@@ -80,6 +82,7 @@ class History:
                         dry_run=bool(data["dry_run"]),
                         returncode=data["returncode"],
                         output=str(data["output"]),
+                        deadline=parse_instant(data["deadline"]) if data.get("deadline") else None,
                     )
                 )
             except (KeyError, TypeError, ValueError, RecursionError) as error:

@@ -11,13 +11,15 @@ from minuteur.actions import (
     Action,
     ActionError,
     Notify,
+    Problem,
     RunScript,
     action_class,
     action_from_dict,
     action_ids,
 )
+from minuteur.actions.script import MAX_TIMEOUT
 from minuteur.app import i18n
-from minuteur.app.controller import Snapshot
+from minuteur.app.controller import ActionInvalid, Snapshot
 from minuteur.app.formatting import ArgumentSyntaxError, format_instant
 from minuteur.core.durations import format_duration
 from minuteur.core.timer import TimerState
@@ -56,6 +58,7 @@ class ActionForm:
     script_path: str = ""
     script_args: str = ""
     message: str = ""
+    script_timeout: str = "60"  # minutes, 0 = aucun
 
 
 @dataclass(frozen=True)
@@ -118,10 +121,25 @@ def split_arguments(text: str) -> tuple[str, ...]:
         raise ArgumentSyntaxError(str(error)) from error
 
 
+def parse_timeout(text: str) -> float | None:
+    """Délai maximal saisi en minutes, rendu en secondes ; ``None`` = aucun."""
+    try:
+        minutes = float(text.strip().replace(",", ".") or "0")
+    except ValueError:
+        minutes = -1.0
+    if not 0 <= minutes * 60 <= MAX_TIMEOUT:
+        raise ActionInvalid([Problem("timeout_invalid", text)])
+    return minutes * 60 or None
+
+
 def build_action(form: ActionForm, sound: bool) -> Action:
     if form.action_id == RunScript.id:
         path = form.script_path.strip().strip('"')
-        return RunScript(os.path.abspath(path) if path else "", split_arguments(form.script_args))
+        return RunScript(
+            os.path.abspath(path) if path else "",
+            split_arguments(form.script_args),
+            timeout=parse_timeout(form.script_timeout),
+        )
     if form.action_id == Notify.id:
         message = form.message.strip() or i18n.tr("notify.default")
         return Notify(message, i18n.tr("app.name"), sound)
@@ -133,7 +151,10 @@ def form_from_action(action: Action) -> ActionForm:
         args = " ".join(
             f'"{arg}"' if not arg or any(c in arg for c in " \t'") else arg for arg in action.args
         )
-        return ActionForm(action.id, script_path=action.path, script_args=args)
+        timeout = "0" if action.timeout is None else f"{action.timeout / 60:.15g}"
+        return ActionForm(
+            action.id, script_path=action.path, script_args=args, script_timeout=timeout
+        )
     if isinstance(action, Notify):
         return ActionForm(action.id, message=action.message)
     return ActionForm(action.id)

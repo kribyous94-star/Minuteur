@@ -19,11 +19,13 @@ from minuteur.actions import (
     action_from_dict,
     action_ids,
 )
+from minuteur.actions.script import DEFAULT_TIMEOUT, MAX_TIMEOUT
 from minuteur.app import formatting, i18n
 from minuteur.app.controller import (
     ActionFinished,
     ControllerEvent,
     Restore,
+    StateNotSaved,
     TimerController,
 )
 from minuteur.app.instance import instance_lock, request_show
@@ -46,6 +48,13 @@ def _grace(text: str) -> int:
     value = int(text)
     if not 0 <= value <= MAX_GRACE_SECONDS:
         raise argparse.ArgumentTypeError(i18n.tr("cli.error.grace", maximum=MAX_GRACE_SECONDS))
+    return value
+
+
+def _timeout(text: str) -> float:
+    value = float(text)
+    if not 0 <= value * 60 <= MAX_TIMEOUT:
+        raise argparse.ArgumentTypeError(i18n.tr("problem.timeout_invalid"))
     return value
 
 
@@ -79,6 +88,7 @@ def add_subcommands(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--action", choices=action_ids(), help=i18n.tr("cli.help.action"))
     start.add_argument("--script", help=i18n.tr("cli.help.script"))
     start.add_argument("--arg", action="append", default=[], help=i18n.tr("cli.help.arg"))
+    start.add_argument("--timeout", type=_timeout, help=i18n.tr("cli.help.timeout"))
     start.add_argument("--message", help=i18n.tr("cli.help.message"))
     start.add_argument("--grace", type=_grace, help=i18n.tr("cli.help.grace"))
     start.add_argument("--no-sound", action="store_true", help=i18n.tr("cli.help.no_sound"))
@@ -90,13 +100,14 @@ def build_action(args: argparse.Namespace, sound: bool) -> Action:
     action_id = args.action or (RunScript.id if args.script else None)
     if action_id is None:
         raise ValueError(i18n.tr("cli.error.no_action"))
-    if action_id != RunScript.id and (args.script or args.arg):
+    if action_id != RunScript.id and (args.script or args.arg or args.timeout is not None):
         raise ValueError(i18n.tr("cli.error.script_options"))
     if action_id != Notify.id and args.message is not None:
         raise ValueError(i18n.tr("cli.error.message_option"))
     if action_id == RunScript.id:
         path = os.path.abspath(args.script) if args.script else ""
-        return RunScript(path, tuple(args.arg))
+        timeout = DEFAULT_TIMEOUT if args.timeout is None else args.timeout * 60 or None
+        return RunScript(path, tuple(args.arg), timeout=timeout)
     if action_id == Notify.id:
         message = args.message or i18n.tr("notify.default")
         return Notify(message, i18n.tr("app.name"), sound)
@@ -180,7 +191,10 @@ def follow(
             sleep(TICK_SECONDS)
         except KeyboardInterrupt:
             if controller.snapshot().active:
-                controller.cancel()
+                try:
+                    controller.cancel()
+                except StateNotSaved as error:
+                    console.line(formatting.describe_error(error))
                 console.line(i18n.tr("cli.cancelled"))
                 return EXIT_CANCELLED
             console.line(i18n.tr("cli.too_late"))
@@ -190,8 +204,9 @@ def _print_history(controller: TimerController, console: Console) -> int:
     rows = formatting.history_rows(controller.history.read())
     if not rows:
         console.line(i18n.tr("cli.history_empty"))
-    for date, action, outcome, code in rows:
-        console.line(f"{date}  {outcome:<10} {code:>3}  {action}")
+    for start, deadline, end, action, outcome, code in rows:
+        details = i18n.tr("cli.history_details", start=start, deadline=deadline)
+        console.line(f"{end}  {outcome:<10} {code:>3}  {action}  {details}")
     return EXIT_OK
 
 
@@ -220,8 +235,6 @@ def _start(
     console: Console,
     sleep: Callable[[float], None],
 ) -> int:
-    controller.grace_override = args.grace
-    controller.sound_override = False if args.no_sound else None
     try:
         action = build_action(args, controller.settings.sound and not args.no_sound)
     except ValueError as error:
@@ -234,7 +247,13 @@ def _start(
         controller.check(args.spec, action)  # avant d'abandonner l'ancien minuteur
         if args.replace:
             controller.discard_saved_timer()
-        controller.start(args.spec, action, dry_run=getattr(args, "dry_run", False))
+        controller.start(
+            args.spec,
+            action,
+            dry_run=getattr(args, "dry_run", False),
+            grace_seconds=args.grace,
+            sound=False if args.no_sound else None,
+        )
     except Exception as error:
         console.line(formatting.describe_error(error))
         return EXIT_USAGE if isinstance(error, DurationError) else EXIT_ERROR

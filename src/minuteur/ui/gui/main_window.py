@@ -63,6 +63,7 @@ class MainWindow:
         self.script_path = tk.StringVar(root)
         self.script_args = tk.StringVar(root)
         self.message = tk.StringVar(root)
+        self.script_timeout = tk.StringVar(root, "60")
         self.dry_run = tk.BooleanVar(root, controller.force_dry_run)
         self.preset_name = tk.StringVar(root)
 
@@ -119,7 +120,18 @@ class MainWindow:
         browse.grid(row=9, column=2, padx=(4, 0))
         args_title = field(10, "ui.arguments", args_entry)
         message_title = field(11, "ui.message", message_entry)
-        self._script_widgets = (path_title, path_entry, browse, args_title, args_entry)
+        # Même ligne que le message : les deux ne sont jamais affichés ensemble.
+        timeout_entry = ttk.Entry(body, textvariable=self.script_timeout)
+        timeout_title = field(11, "ui.timeout", timeout_entry)
+        self._script_widgets = (
+            path_title,
+            path_entry,
+            browse,
+            args_title,
+            args_entry,
+            timeout_title,
+            timeout_entry,
+        )
         self._message_widgets = (message_title, message_entry)
 
         if self._unavailable:
@@ -222,6 +234,7 @@ class MainWindow:
         self.script_path.set(form.script_path)
         self.script_args.set(form.script_args)
         self.message.set(form.message)
+        self.script_timeout.set(form.script_timeout)
         self._show_action_fields()
 
     def _load_last(self) -> None:
@@ -234,6 +247,7 @@ class MainWindow:
             self.script_path.get(),
             self.script_args.get(),
             self.message.get(),
+            self.script_timeout.get(),
         )
         return presenter.build_action(form, self.controller.settings.sound)
 
@@ -244,7 +258,7 @@ class MainWindow:
 
     # -- Commandes ---------------------------------------------------------------------------------
 
-    def _run(self, command: Callable[[], object]) -> None:
+    def _run(self, command: Callable[[], object]) -> bool:
         """Exécute une commande et affiche son erreur éventuelle dans la fenêtre."""
         self.feedback_label.configure(text="", style="Error.TLabel")
         try:
@@ -252,10 +266,13 @@ class MainWindow:
         except Exception as error:
             _logger.info("commande refusée : %s", error)
             self.feedback_label.configure(text=formatting.describe_error(error))
+            succeeded = False
         else:
             if isinstance(result, list):
                 self.handle_events(result)
+            succeeded = True
         self.refresh()
+        return succeeded
 
     def start(self) -> None:
         self._run(
@@ -264,7 +281,7 @@ class MainWindow:
 
     def relaunch(self) -> None:
         def command() -> None:
-            self.controller.relaunch_last()
+            self.controller.relaunch_last(self.dry_run.get())
             self._load_last()
 
         self._run(command)
@@ -284,7 +301,9 @@ class MainWindow:
             return False
         self.spec.set(request.spec)
         self.load_form(form)
-        self.dry_run.set(request.dry_run or self.controller.force_dry_run)
+        # Pendant un minuteur, la case reflète celui-ci : le formulaire ne la change pas.
+        if not self.controller.snapshot().active:
+            self.dry_run.set(request.dry_run or self.controller.force_dry_run)
         return True
 
     def load_preset(self) -> None:
@@ -292,8 +311,11 @@ class MainWindow:
         preset = self.controller.find_preset(self.preset_name.get())
         if preset is None:
             return
+        was_simulated = self.dry_run.get()
         loaded = self._load_request(preset.request)
         text = "" if loaded else i18n.tr("ui.error.preset_unavailable")
+        if loaded and was_simulated and not self.dry_run.get():
+            text = i18n.tr("ui.preset.real")
         self.feedback_label.configure(text=text, style="Error.TLabel")
 
     def save_preset(self) -> None:
@@ -321,8 +343,8 @@ class MainWindow:
         paused = self.pause_button.cget("text") == i18n.tr("ui.resume")
         self._run(self.controller.resume if paused else self.controller.pause)
 
-    def cancel(self) -> None:
-        self._run(self.controller.cancel)
+    def cancel(self) -> bool:
+        return self._run(self.controller.cancel)
 
     def add(self, minutes: int) -> None:
         self._run(lambda: self.controller.add(timedelta(minutes=minutes)))
@@ -448,6 +470,9 @@ class MainWindow:
 
     def refresh(self) -> None:
         snapshot = self.controller.snapshot()
+        # La case ne doit jamais contredire le minuteur en cours.
+        if snapshot.active and self.dry_run.get() != snapshot.dry_run:
+            self.dry_run.set(snapshot.dry_run)
         view = presenter.present(snapshot, self._now())
         # L'affichage change une fois par seconde : ne redessiner qu'alors (NF-04).
         drawn = (view, self.controller.settings.last is not None)
@@ -494,6 +519,7 @@ class MainWindow:
                 self.grace_dialog.destroy()
                 self.grace_dialog = None
             return
+        created = self.grace_dialog is None
         if self.grace_dialog is None:
             self.grace_dialog = GraceDialog(
                 self.root,
@@ -503,6 +529,8 @@ class MainWindow:
                 on_now=self.fire_now,
             )
         self.grace_dialog.update_view(view)
+        if created:  # après l'affectation : une erreur ici ne doit pas multiplier les fenêtres
+            self.grace_dialog.show()
 
     def show(self) -> None:
         """Ramène la fenêtre (second lancement de l'application)."""
@@ -512,15 +540,21 @@ class MainWindow:
             self.grace_dialog.show()
 
     def close(self) -> None:
-        if self.controller.snapshot().active:
+        snapshot = self.controller.snapshot()
+        if snapshot.active:
             choice = self.prompts.ask_close(self.root)
             if choice == "keep":
                 self.root.iconify()
                 return
             if choice != "cancel":
                 return
-            if self.controller.snapshot().active:  # il a pu s'achever pendant la question
-                self.cancel()
+            if not self.controller.snapshot().active:  # déclenché pendant la question
+                self.feedback_label.configure(text=i18n.tr("ui.too_late"), style="Error.TLabel")
+                return
+            if not self.cancel():
+                return  # l'erreur est affichée : ne pas fermer en silence
+        elif snapshot.executing and not self.prompts.ask_quit_while_running(self.root):
+            return
         self.closed = True
         if self._after_id is not None:
             self.root.after_cancel(self._after_id)

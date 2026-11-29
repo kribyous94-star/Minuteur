@@ -232,6 +232,16 @@ plus une prise réseau sur `127.0.0.1` dont le port et un jeton aléatoire sont 
 un second lancement s'y connecte pour demander à la première fenêtre de revenir, puis se termine. Cette
 prise ne sait rien faire d'autre ; le fil d'écoute ne touche jamais à Tkinter.
 
+### Garde-fous
+
+- Pendant un minuteur, la case « Simulation » est toujours alignée sur lui ; un préréglage ne la change pas.
+  La relance peut ajouter la simulation, jamais l'ôter.
+- `--dry-run` sur une application déjà ouverte affiche qu'il n'a pas été transmis (code de sortie 1).
+- « Annuler et quitter » ne ferme pas si l'action est partie entre-temps ou si l'annulation n'a pas pu être
+  écrite. Un `state.json` impossible à supprimer est neutralisé (`"state": "finished"`).
+- `state.json` conserve les options propres au minuteur (`--grace`, `--no-sound`).
+- Le verrou d'instance reste détenu tant qu'une action s'exécute, même fenêtre fermée.
+
 ## 9. Interfaces (`ui`)
 
 - **GUI** : la vue Tkinter ne contient aucune règle métier. Tout ce qui se calcule (texte du temps restant,

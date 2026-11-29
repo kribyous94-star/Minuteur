@@ -60,7 +60,6 @@ class GraceDialog(tk.Toplevel):
 
         self.bind("<Escape>", lambda event: on_cancel())
         self.bind("<Return>", lambda event: on_cancel())
-        self.show()
 
     def show(self) -> None:
         bring_to_front(self)
@@ -69,8 +68,9 @@ class GraceDialog(tk.Toplevel):
 
     def take_grab(self) -> None:
         """Une boîte modale déjà ouverte ne doit jamais empêcher d'annuler."""
-        if self.grab_current() is not self:
-            with contextlib.suppress(tk.TclError):  # fenêtre pas encore visible
+        # Pas de grab_current() : il lève KeyError quand une liste déroulante est ouverte.
+        with contextlib.suppress(tk.TclError):  # fenêtre pas encore visible
+            if str(self.tk.call("grab", "current", str(self))) != str(self):
                 self.grab_set()
 
     def update_view(self, view: presenter.ViewModel) -> None:
@@ -128,13 +128,13 @@ class MessageDialog(tk.Toplevel):
 
 
 class HistoryDialog(tk.Toplevel):
-    _COLUMNS = ("date", "action", "outcome", "code")
+    _COLUMNS = ("start", "deadline", "date", "action", "outcome", "code")
 
     def __init__(self, master: tk.Misc, rows: list[tuple[str, ...]]) -> None:
         super().__init__(master)
         self.title(i18n.tr("ui.history.title"))
         self.tree = ttk.Treeview(self, columns=self._COLUMNS, show="headings", height=15)
-        for column, width in zip(self._COLUMNS, (130, 260, 100, 60), strict=True):
+        for column, width in zip(self._COLUMNS, (120, 120, 120, 220, 90, 50), strict=True):
             self.tree.heading(column, text=i18n.tr(f"ui.history.{column}"))
             self.tree.column(column, width=width)
         for row in rows:
@@ -221,6 +221,11 @@ class Prompts:
     def ask_execute_pending(self, master: tk.Misc, message: str) -> bool:
         return messagebox.askyesno(
             i18n.tr("ui.pending.title"), message, default=messagebox.NO, parent=master
+        )
+
+    def ask_quit_while_running(self, master: tk.Misc) -> bool:
+        return messagebox.askyesno(
+            i18n.tr("app.name"), i18n.tr("ui.quit_running"), default=messagebox.NO, parent=master
         )
 
     def ask_preset_name(self, master: tk.Misc, initial: str) -> str:

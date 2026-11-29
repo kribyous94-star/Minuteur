@@ -12,6 +12,7 @@ from minuteur.system.base import SystemBackend
 from minuteur.system.runner import CommandRunner
 
 DEFAULT_TIMEOUT = 3600.0  # secondes
+MAX_TIMEOUT = 999 * 3600.0
 
 
 @register
@@ -43,7 +44,7 @@ class RunScript:
         unsafe = backend.unsafe_script_value(path, self.args)
         if unsafe is not None:
             problems.append(Problem("script_unsafe", unsafe))
-        if self.timeout is not None and not self.timeout > 0:
+        if self.timeout is not None and not 0 < self.timeout <= MAX_TIMEOUT:
             problems.append(Problem("timeout_invalid", str(self.timeout)))
         return problems
 

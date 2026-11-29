@@ -11,6 +11,7 @@ from minuteur.app.controller import (
     ActionInvalid,
     NothingToRelaunch,
     PendingTimer,
+    StateNotSaved,
     TimerBusy,
 )
 from minuteur.core.durations import DurationError
@@ -39,6 +40,8 @@ def describe_error(error: Exception) -> str:
         return "\n".join(i18n.describe_problem(problem) for problem in error.problems)
     if isinstance(error, ArgumentSyntaxError):
         return i18n.tr("ui.error.arguments")
+    if isinstance(error, StateNotSaved):
+        return i18n.tr("ui.error.state_not_saved")
     if isinstance(error, NothingToRelaunch):
         return i18n.tr("ui.error.no_last")
     if isinstance(error, TimerBusy):
@@ -82,9 +85,15 @@ def history_rows(entries: list[HistoryEntry], tz: tzinfo | None = None) -> list[
             action = i18n.describe_action(action_from_dict(entry.action))
         except ActionError:
             action = str(entry.action.get("id", "?"))
+        start, deadline, end = (
+            "" if instant is None else instant.astimezone(tz).strftime("%d/%m/%Y %H:%M")
+            for instant in (entry.started_at, entry.deadline, entry.ended_at)
+        )
         rows.append(
             (
-                entry.ended_at.astimezone(tz).strftime("%d/%m/%Y %H:%M"),
+                start,
+                deadline,
+                end,
                 action,
                 i18n.tr(f"outcome.{entry.outcome}"),
                 "" if entry.returncode is None else str(entry.returncode),

@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from minuteur.storage.jsonfile import quarantine, read_json, write_json
+from minuteur.storage.settings import MAX_GRACE_SECONDS
 
 FILE_NAME = "state.json"
 SAVED_STATES = ("running", "paused", "grace")
+_FINISHED = "finished"
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,9 @@ class SavedTimer:
     action: dict[str, Any]
     dry_run: bool
     started_at: datetime
+    # Options propres à ce minuteur (ligne de commande) ; ``None`` = réglages.
+    grace_seconds: int | None = None
+    sound: bool | None = None
 
 
 def parse_instant(text: object) -> datetime:
@@ -40,7 +45,7 @@ class StateStore:
 
     def load(self) -> SavedTimer | None:
         data = read_json(self.path)
-        if data is None:
+        if data is None or data.get("state") == _FINISHED:
             return None
         try:
             state = data["state"]
@@ -54,6 +59,9 @@ class StateStore:
                 or (state != "paused" and deadline is None)
             ):
                 raise ValueError("contenu incohérent")
+            grace, sound = data.get("grace_seconds"), data.get("sound")
+            if not (type(grace) is int and 0 <= grace <= MAX_GRACE_SECONDS):
+                grace = None
             # Dans le doute, on simule : seul un « false » explicite autorise l'exécution réelle.
             return SavedTimer(
                 state=state,
@@ -62,6 +70,8 @@ class StateStore:
                 action=data["action"],
                 dry_run=data.get("dry_run") is not False,
                 started_at=parse_instant(data["started_at"]),
+                grace_seconds=grace,
+                sound=sound if isinstance(sound, bool) else None,
             )
         except (KeyError, TypeError, ValueError, OverflowError) as error:
             quarantine(self.path, str(error))
@@ -77,8 +87,17 @@ class StateStore:
                 "action": saved.action,
                 "dry_run": saved.dry_run,
                 "started_at": saved.started_at.isoformat(),
+                "grace_seconds": saved.grace_seconds,
+                "sound": saved.sound,
             },
         )
 
     def clear(self) -> None:
-        self.path.unlink(missing_ok=True)
+        """Oublie le minuteur ; un fichier impossible à supprimer est neutralisé.
+
+        Lève ``OSError`` si ni l'un ni l'autre n'est possible.
+        """
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError:
+            write_json(self.path, {"state": _FINISHED})

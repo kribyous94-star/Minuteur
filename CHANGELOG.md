@@ -7,6 +7,14 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Corrigé
 
+- La case « Simulation » pouvait contredire le minuteur en cours (préréglage, reprise) ; « Relancer le
+  dernier » ignorait la case et la simulation activée en cours de route.
+- `--dry-run` était ignoré sans le dire quand l'application était déjà ouverte.
+- « Annuler et quitter » fermait sans prévenir si l'action venait de partir ou si l'annulation n'était pas
+  enregistrée ; fermer pendant une action ne demandait rien.
+- Une liste déroulante ouverte à l'échéance cassait le dialogue de grâce.
+- `--grace` et `--no-sound` étaient perdus à la reprise.
+- Le délai maximal des scripts est désormais réglable ; l'historique affiche le début et l'échéance.
 - La case « Simulation » s'applique immédiatement au minuteur en cours.
 - Le dialogue de délai de grâce reste utilisable même si une autre boîte de dialogue est ouverte.
 - Interface moins gourmande : l'affichage n'est redessiné que lorsqu'il change.

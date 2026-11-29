@@ -20,6 +20,7 @@ class FakePrompts:
         self.execute = False
         self.script = ""
         self.preset = ""
+        self.quit_while_running = False
         self.questions: list[str] = []
 
     def ask_close(self, master) -> str | None:
@@ -29,6 +30,10 @@ class FakePrompts:
     def ask_execute_pending(self, master, message: str) -> bool:
         self.questions.append(message)
         return self.execute
+
+    def ask_quit_while_running(self, master) -> bool:
+        self.questions.append("running")
+        return self.quit_while_running
 
     def ask_preset_name(self, master, initial: str) -> str:
         return self.preset

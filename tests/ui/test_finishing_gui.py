@@ -132,8 +132,9 @@ def test_ask_preset_name(root, monkeypatch) -> None:
     assert dialogs.Prompts().ask_preset_name(root, "") == ""
 
 
+@pytest.mark.parametrize("forced", [False, True])
 @pytest.mark.parametrize("reachable", [True, False])
-def test_second_gui_does_not_open(monkeypatch, tmp_path, reachable) -> None:
+def test_second_gui_does_not_open(monkeypatch, tmp_path, reachable, forced) -> None:
     from tkinter import messagebox
 
     directory = tmp_path / "home"
@@ -141,11 +142,13 @@ def test_second_gui_does_not_open(monkeypatch, tmp_path, reachable) -> None:
     assert lock.acquire()
     server = InstanceServer(directory) if reachable else None
     messages = []
-    monkeypatch.setattr(messagebox, "showinfo", lambda *a: messages.append(a))
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a: messages.append(a[1]))
     monkeypatch.setattr(tk.Tk, "mainloop", lambda self, n=0: pytest.fail("ne doit pas s'ouvrir"))
     try:
-        assert run_gui(force_dry_run=True) == 0
-        assert len(messages) == (0 if reachable else 1)
+        assert run_gui(force_dry_run=forced) == (1 if forced else 0)
+        assert len(messages) == (1 if forced or not reachable else 0)
+        if forced:
+            assert "--dry-run" in messages[0]
         if server:
             assert server.show_requested()
     finally:

@@ -25,7 +25,7 @@ TEXTS: dict[str, str] = {
     "problem.script_extension": "Extension non autorisée sur ce système (attendu : {detail}).",
     "problem.cwd_not_found": "Dossier de travail introuvable : {detail}",
     "problem.script_unsafe": "Caractère interdit dans le chemin ou un argument : {detail}",
-    "problem.timeout_invalid": "Le délai maximal doit être positif.",
+    "problem.timeout_invalid": "Délai maximal invalide : nombre de minutes, 0 = aucun.",
     "problem.notification_unavailable": "Notification système indisponible.",
     "problem.unexpected": "Erreur inattendue : {detail}",
     # Erreurs de saisie
@@ -70,10 +70,11 @@ TEXTS: dict[str, str] = {
     "cli.help.message": "message de la notification",
     "cli.help.grace": "délai de grâce en secondes pour ce minuteur (0 = aucun)",
     "cli.help.no_sound": "aucun son",
+    "cli.help.timeout": "délai maximal du script en minutes (60 par défaut, 0 = aucun)",
     "cli.help.replace": "abandonner le minuteur interrompu et démarrer celui-ci",
     "cli.error.grace": "le délai de grâce va de 0 à {maximum} secondes",
     "cli.error.no_action": "Précisez --action (ou --script). Voir « minuteur actions ».",
-    "cli.error.script_options": "--script et --arg ne vont qu'avec l'action run_script.",
+    "cli.error.script_options": "--script, --arg et --timeout ne vont qu'avec l'action run_script.",
     "cli.error.message_option": "--message ne va qu'avec l'action notify.",
     "cli.started": "{action} — échéance : {time}. Ctrl+C pour annuler.",
     "cli.countdown": "{time}  {action}",
@@ -90,6 +91,7 @@ TEXTS: dict[str, str] = {
     "cli.confirm": "[o/N] ",
     "cli.kept": "Sans réponse : le minuteur est conservé, rien n'est exécuté.",
     "cli.history_empty": "Historique vide.",
+    "cli.history_details": "(début {start}, échéance {deadline})",
     "cli.unavailable": "indisponible",
     # Interface graphique
     "ui.state.idle": "Prêt",
@@ -136,6 +138,23 @@ TEXTS: dict[str, str] = {
     "ui.error.no_last": "Aucun minuteur à relancer.",
     "ui.error.preset_unavailable": "Ce préréglage utilise une action indisponible ici.",
     "ui.already_running": "Un minuteur tourne déjà (dans un terminal ou une autre fenêtre).",
+    "ui.timeout": "Délai max (min)",
+    "ui.error.state_not_saved": (
+        "Minuteur annulé, mais son fichier d'état n'a pas pu être effacé : il pourrait être proposé"
+        " au prochain lancement."
+    ),
+    "ui.too_late": "Trop tard : l'action a déjà été lancée, elle n'a pas été annulée.",
+    "ui.preset.real": "Attention : ce préréglage n'est pas en simulation.",
+    "ui.quit_running": (
+        "Une action est en cours d'exécution. Quitter quand même ?\n\n"
+        "Elle continuera sans fenêtre ; son résultat sera dans l'historique."
+    ),
+    "ui.dry_run_not_applied": (
+        "Minuteur est déjà ouvert : l'option --dry-run n'a PAS été transmise à cette instance."
+        " Vérifiez la case « Simulation » avant de démarrer."
+    ),
+    "ui.history.start": "Début",
+    "ui.history.deadline": "Échéance",
     # Délai de grâce
     "ui.grace.title": "Minuteur — exécution imminente",
     "ui.grace.message": "« {action} » sera exécuté dans",
