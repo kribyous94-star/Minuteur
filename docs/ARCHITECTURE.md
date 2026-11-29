@@ -125,11 +125,15 @@ Décisions :
 class Action(Protocol):
     id: str                 # « shutdown », « run_script »…
     destructive: bool       # True → délai de grâce imposé
-    def validate(self, backend: SystemBackend) -> list[str]: ...   # erreurs lisibles, [] si OK
+    def validate(self, backend: SystemBackend) -> list[Problem]: ...  # [] si OK
     def execute(self, backend: SystemBackend, runner: CommandRunner) -> ActionResult: ...
     def to_dict(self) -> dict: ...                                  # persistance
 ```
 
+- Une erreur de validation est un `Problem(code, detail)` : le texte français est choisi dans
+  `app/i18n.py`, ce qui évite à `actions` de dépendre d'une couche supérieure.
+- `destructive` vaut `True` pour l'alimentation et les scripts, `False` pour la notification, qui n'est donc
+  pas précédée du délai de grâce.
 - Un **registre** associe `id` → classe, pour reconstruire une action depuis le JSON (état, préréglages).
 - Les actions d'alimentation demandent la commande au backend puis la confient au runner.
 - `RunScript(path, args, cwd, timeout)` vérifie l'existence du fichier et l'extension autorisée par le
@@ -144,20 +148,34 @@ quel OS (on peut tester `LinuxBackend` sous Windows).
 |---|---|---|
 | Éteindre | `shutdown /s /t 0` | `systemctl poweroff` |
 | Redémarrer | `shutdown /r /t 0` | `systemctl reboot` |
-| Veille | `rundll32 powrprof.dll,SetSuspendState 0,1,0` ¹ | `systemctl suspend` |
+| Veille | PowerShell : `Application.SetSuspendState('Suspend', …)` ¹ | `systemctl suspend` |
 | Veille prolongée | `shutdown /h` | `systemctl hibernate` |
 | Verrouiller | `rundll32 user32.dll,LockWorkStation` | `loginctl lock-session` |
 | Fermer la session | `shutdown /l` | `loginctl terminate-session $XDG_SESSION_ID` |
-| Script | `cmd.exe /c <fichier.bat>` | fichier exécutable : direct ; sinon `sh <fichier.sh>` |
+| Script | `cmd.exe /d /c call <fichier.bat>` ² | fichier exécutable : direct ; sinon `sh <fichier.sh>` |
 
-¹ Met en veille prolongée si celle-ci est activée ; comportement à vérifier et documenter en phase 2.
+¹ La commande classique `rundll32 powrprof.dll,SetSuspendState` a été écartée : elle met en veille
+**prolongée** quand celle-ci est activée. La méthode .NET demande explicitement la veille. Effet réel à
+confirmer par la recette manuelle.
+
+² `call` évite que `cmd.exe` ne retire les guillemets d'un chemin contenant des espaces. Comme `cmd.exe`
+interprète certains caractères même dans une liste d'arguments, un chemin ou un argument contenant
+`& | < > ^ % ! "` (ou `, ; =` sans espace) est refusé à la validation (NF-05).
+
+Les exécutables Windows sont désignés par leur chemin complet dans `System32`, pour qu'un fichier
+`shutdown.exe` placé dans le dossier courant ne soit jamais lancé à leur place.
+
+Disponibilité (F-18) : sous Windows, la veille prolongée dépend du registre (`HibernateEnabled`) ; sous
+Linux, de la présence de `systemctl` / `loginctl`, de `/sys/power/state` et de `XDG_SESSION_ID`.
 
 Autres responsabilités du backend : extensions de script autorisées, disponibilité d'une action
-(`is_available(action_id)`), dossier de données, notification système, mise au premier plan.
+(`is_available(action_id)`), dossier de données, commandes de notification et de son. La mise au premier
+plan est faite par Tkinter (`-topmost`), identique sur les deux OS.
 
 `CommandRunner` est le **seul** endroit qui appelle `subprocess` :
 
-- `SubprocessRunner` : exécution réelle (`shell=False`, délai maximal, capture de sortie) ;
+- `SubprocessRunner` : exécution réelle (`shell=False`, délai maximal qui termine tout l'arbre de
+  processus, capture de la fin de la sortie via des fichiers temporaires) ;
 - `DryRunRunner` : journalise la commande et renvoie un succès ;
 - `FakeRunner` (dans `tests/`) : enregistre les appels pour les assertions.
 

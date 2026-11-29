@@ -7,6 +7,8 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Phase 2 : backends Windows et Linux, exécuteurs de commandes (réel et simulation) et actions éteindre,
+  redémarrer, veille, veille prolongée, verrouiller, fermer la session, script et notification.
 - Phase 1 : analyse et formatage des durées (`1h30`, `45m`, `01:30:00`, `23:30`), horloge injectable et
   machine à états du minuteur (pause, modification, avertissements, délai de grâce, report, réveil après
   mise en veille).

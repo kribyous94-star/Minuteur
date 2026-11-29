@@ -7,7 +7,7 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
 - [x] **Phase 0 — Préparation** : dossier, cahier des charges, architecture, squelette, premier commit.
 - [x] **Phase 1 — Cœur** : `core.durations`, `core.clock`, `core.timer` (machine à états complète,
       événements, pause, modification, délai de grâce, report). F-01 à F-05, F-20, F-21, F-27.
-- [ ] **Phase 2 — Système et actions** : `system` (backends Windows/Linux, runners), `actions` (alimentation,
+- [x] **Phase 2 — Système et actions** : `system` (backends Windows/Linux, runners), `actions` (alimentation,
       script, notification, registre). F-10 à F-15, F-18, F-22, F-23.
 - [ ] **Phase 3 — Persistance et contrôleur** : `storage`, `app.controller`, journal, reprise après
       redémarrage. F-26, F-40 à F-42, F-09.

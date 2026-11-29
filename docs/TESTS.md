@@ -45,6 +45,9 @@ l'installation de paquets système demande son mot de passe `sudo`.
 Un garde-fou de `tests/conftest.py` fait échouer tout test qui tenterait de créer un processus
 d'alimentation ou de session (`shutdown`, `systemctl`, `rundll32`, `loginctl`…).
 
+Les tests de `test_real_scripts.py` lancent réellement des scripts inoffensifs créés dans un dossier
+temporaire, ainsi que les scripts d'`examples/`.
+
 ## 3. Stratégie
 
 | Niveau | Cible | Moyen |
