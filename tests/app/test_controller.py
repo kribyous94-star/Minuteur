@@ -309,11 +309,11 @@ def test_default_spawn_runs_the_action_in_a_thread(tmp_path, clock, runner, back
 
     controller = TimerController(tmp_path, backend, runner, clock)
     controller.start("00:00:05", Notify(sound=False))
-    run_for(controller, clock, 5)
+    events = run_for(controller, clock, 5)  # le fil peut finir avant le dernier tick
     for thread in threading.enumerate():
         if thread is not threading.current_thread() and not thread.daemon:
             thread.join(10)
-    events = controller.tick()
+    events += controller.tick()
     assert any(isinstance(event, ActionFinished) for event in events)
     assert not controller.snapshot().executing
 
