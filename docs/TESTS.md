@@ -65,7 +65,13 @@ Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 
 ## 4. Recette manuelle (réservée à l'utilisateur)
 
-À dérouler sur chaque OS avant une version. Enregistrer tout travail en cours au préalable.
+À dérouler sur chaque OS avant une version. Enregistrer tout travail en cours au préalable. Lancer
+l'application **sans** `--dry-run` à partir de l'essai 5 ; les essais 1 à 4 se font en simulation.
+Utiliser de préférence l'exécutable construit par `tools/build.py`.
+
+Points à surveiller sous Windows : la veille (essai 7) passe par .NET et non par `rundll32` ; vérifier que
+la machine se met bien en veille, et en veille prolongée seulement avec l'action du même nom. La veille
+prolongée est désactivée sur la machine de développement (`powercfg /hibernate on` pour l'essayer).
 
 | # | Essai | Attendu | Windows | Linux |
 |---|---|---|---|---|
@@ -87,3 +93,7 @@ Objectif : couverture ≥ 85 % sur `core`, `actions`, `system`, `storage`.
 | 16 | Lancer l'application une seconde fois, fenêtre réduite | La première fenêtre revient, pas de seconde | ☐ | ☐ |
 | 17 | Enregistrer un préréglage, redémarrer l'application, le choisir | Formulaire rempli, rien ne démarre | ☐ | ☐ |
 | 18 | Thème sombre dans les réglages | Toutes les fenêtres lisibles | ☐ | ☐ |
+| 19 | Veille prolongée (si activée) | Hibernation effective | ☐ | ☐ |
+| 20 | Fermer la session | Session fermée | ☐ | ☐ |
+| 21 | Dialogue de saisie d'un préréglage ouvert au moment de l'échéance | « Annuler » du délai de grâce reste cliquable | ☐ | ☐ |
+| 22 | Ligne de commande : `Ctrl+C` pendant le décompte puis pendant la grâce (`--dry-run`) | Annulé, code 130 | ☐ | ☐ |

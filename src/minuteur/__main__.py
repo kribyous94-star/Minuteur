@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 from collections.abc import Sequence
 
 from minuteur import __version__
@@ -23,7 +25,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # Exécutable fenêtré (sans console) : les flux standard n'existent pas.
+    windowed = sys.stdout is None
+    if windowed:
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     args = build_parser().parse_args(argv)
+    if windowed and args.command is not None:
+        # Un minuteur sans console serait invisible et impossible à annuler : on refuse.
+        return 2
     if args.command is None:
         return run_gui(force_dry_run=args.dry_run)
     return run_cli(args)

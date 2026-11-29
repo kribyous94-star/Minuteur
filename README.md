@@ -5,10 +5,27 @@ annulé : éteindre, redémarrer ou mettre en veille l'ordinateur, lancer un scr
 (Linux), ou simplement notifier.
 
 > **État : en cours de développement.** L'avancement est suivi dans [docs/ROADMAP.md](docs/ROADMAP.md).
-> L'interface graphique et la ligne de commande fonctionnent. Les actions d'alimentation réelles n'ont pas
-> encore été validées à la main (voir la [recette](docs/TESTS.md)).
+> L'interface graphique et la ligne de commande fonctionnent, mais la version 1.0 n'est pas publiée : les
+> actions d'alimentation réelles n'ont pas encore été validées à la main (voir la
+> [recette](docs/TESTS.md)), et l'interface n'a pas été essayée sous Linux.
 
 ## Installation
+
+### Exécutables autonomes
+
+Aucun exécutable n'est publié : on les construit soi-même, sur l'OS visé (voir
+[Construire les exécutables](#construire-les-exécutables)). Ils s'utilisent sans Python installé :
+
+| Système | Fichier | Usage |
+|---|---|---|
+| Windows | `minuteur.exe` | interface graphique (double-clic) ; `--dry-run` possible |
+| Windows | `minuteur-cli.exe` | ligne de commande |
+| Linux | `minuteur` | les deux : sans argument l'interface, avec une sous-commande le terminal |
+
+`minuteur.exe` n'a pas de console : il refuse les sous-commandes, pour ne jamais lancer un minuteur
+invisible. Dans les exemples ci-dessous, remplacez `python -m minuteur` par l'exécutable.
+
+### Depuis les sources
 
 Prérequis : Python ≥ 3.11 avec Tkinter (sous Ubuntu / Debian : `sudo apt install python3-tk`).
 
@@ -95,10 +112,6 @@ Codes de sortie : `0` action exécutée ou simulée, `1` erreur, `2` usage, `130
 Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Minuteur` (Windows) ou
 `~/.config/minuteur` (Linux). La variable `MINUTEUR_HOME` désigne un autre dossier.
 
-## Fonctionnalités prévues (v1)
-
-- Exécutables autonomes.
-
 ## Documentation
 
 | Document | Contenu |
@@ -115,3 +128,18 @@ Réglages, état, historique et journal (`minuteur.log`) sont dans `%APPDATA%\Mi
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest --cov
 ```
+
+### Construire les exécutables
+
+Sous Windows :
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[build]"
+.venv\Scripts\python tools\build.py
+```
+
+Le résultat est dans `dist\windows\`. Sous Linux, avec Tkinter installé
+(`sudo apt install python3-tk`), lancer `python tools/build.py` ; le résultat est dans `dist/linux/`.
+`--cli-only` construit une version sans interface graphique. PyInstaller ne compile pas d'un OS vers
+l'autre. Un exécutable Linux ne fonctionne que sur une distribution au moins aussi récente que celle qui
+l'a construit.

@@ -46,6 +46,7 @@ Minuteur/
 │   ├── TESTS.md               stratégie de test + recette manuelle
 │   └── PROMPT_DEVELOPPEMENT.md
 ├── examples/                  scripts inoffensifs pour les essais
+├── tools/                     construction des exécutables (build.py)
 ├── src/minuteur/
 │   ├── __main__.py            point d'entrée : GUI par défaut, CLI si sous-commande
 │   ├── core/
@@ -237,13 +238,22 @@ prise ne sait rien faire d'autre ; le fil d'écoute ne touche jamais à Tkinter.
   boutons actifs selon l'état) vit dans un *présentateur* testable sans écran. Les tests qui ouvrent une
   vraie fenêtre sont marqués `@pytest.mark.gui` et ignorés sans affichage disponible. Les questions
   bloquantes passent par un objet `Prompts`, remplacé par une doublure dans les tests. Dans le dialogue de
-  grâce, fermer, Échap et Entrée **annulent** : la fenêtre peut surgir pendant que l'utilisateur tape.
+  grâce, fermer, Échap et Entrée **annulent** : la fenêtre peut surgir pendant que l'utilisateur tape. Ce
+  dialogue prend la main sur toute autre boîte modale. La case « Simulation » s'applique immédiatement au
+  minuteur en cours et se fige pendant le délai de grâce.
 - **CLI** : le minuteur tourne au premier plan dans le terminal ; `Ctrl+C` annule. Code de sortie : `0`
   action exécutée (ou simulée), `1` erreur ou échec de l'action, `2` usage, `130` annulé. Un minuteur
   interrompu (`state.json`) n'est jamais écrasé sans `--replace` ; `minuteur resume` le reprend et demande
   confirmation si son échéance est passée.
 
-## 10. Conventions
+## 10. Distribution
+
+`tools/build.py` appelle PyInstaller (mode un seul fichier). Windows reçoit deux exécutables, car un même
+fichier ne peut pas être à la fois une application sans console et un outil de terminal : `minuteur.exe`
+refuse les sous-commandes (un minuteur invisible serait impossible à annuler). Sous Linux, le `runner`
+rétablit `LD_LIBRARY_PATH` pour que les scripts et `systemctl` n'héritent pas des bibliothèques embarquées.
+
+## 11. Conventions
 
 - Identifiants de code en **anglais**, docstrings, commentaires, documentation et textes d'interface en
   **français**.

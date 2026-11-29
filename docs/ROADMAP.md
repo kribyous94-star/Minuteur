@@ -18,6 +18,11 @@ Chaque phase se termine par : tests verts sur Windows **et** Linux (WSL), docume
       F-07, F-08, F-25, F-33.
 - [ ] **Phase 7 — Distribution** : exécutables PyInstaller (Windows et Linux), guide utilisateur dans le
       README, recette manuelle complète, tag `v1.0.0`. NF-09.
+  - [x] Script de construction, exécutables Windows construits et essayés en simulation, guide README.
+  - [x] Exécutable Linux sans interface construit et essayé en simulation.
+  - [ ] Exécutable Linux avec interface (nécessite `sudo apt install python3-tk`) et tests `gui` sous Linux.
+  - [ ] Recette manuelle de [TESTS.md](TESTS.md) déroulée par l'utilisateur sur chaque OS.
+  - [ ] Numéro de version 1.0.0 et tag `v1.0.0`, après la recette.
 
 ## Après la v1 (non planifié)
 

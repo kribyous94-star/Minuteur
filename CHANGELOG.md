@@ -5,8 +5,15 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Corrigé
+
+- La case « Simulation » s'applique immédiatement au minuteur en cours.
+- Le dialogue de délai de grâce reste utilisable même si une autre boîte de dialogue est ouverte.
+- Interface moins gourmande : l'affichage n'est redessiné que lorsqu'il change.
+
 ### Ajouté
 
+- Phase 7 (en cours) : construction des exécutables avec PyInstaller (`tools/build.py`).
 - Phase 6 : préréglages, relance du dernier minuteur, instance unique, son au délai de grâce et thème
   clair / sombre.
 - Phase 5 : ligne de commande (`start`, `resume`, `history`, `actions`) avec décompte dans le terminal,

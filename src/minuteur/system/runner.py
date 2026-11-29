@@ -85,6 +85,23 @@ def _kill_tree(process: subprocess.Popen[bytes]) -> None:
     process.wait()
 
 
+def child_environment() -> dict[str, str] | None:
+    """Environnement des processus lancés ; ``None`` = hérité tel quel.
+
+    Sous Linux, un exécutable PyInstaller modifie ``LD_LIBRARY_PATH`` : sans le rétablir, les
+    scripts et commandes système chargeraient les bibliothèques embarquées.
+    """
+    if not (sys.platform.startswith("linux") and getattr(sys, "frozen", False)):
+        return None
+    env = dict(os.environ)
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is None:
+        env.pop("LD_LIBRARY_PATH", None)
+    else:
+        env["LD_LIBRARY_PATH"] = original
+    return env
+
+
 class SubprocessRunner:
     """Exécution réelle, avec délai maximal et capture de la sortie.
 
@@ -100,6 +117,7 @@ class SubprocessRunner:
                 process = subprocess.Popen(
                     list(args),
                     cwd=cwd,
+                    env=child_environment(),
                     stdin=subprocess.DEVNULL,
                     stdout=out,
                     stderr=err,
