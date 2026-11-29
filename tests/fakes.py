@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+
+from minuteur.system.runner import CommandResult
 
 
 class FakeClock:
@@ -18,3 +22,24 @@ class FakeClock:
         if not isinstance(delta, timedelta):
             delta = timedelta(seconds=delta)
         self.current += delta
+
+
+@dataclass(frozen=True)
+class Call:
+    args: list[str]
+    cwd: str | None
+    timeout: float | None
+
+
+class FakeRunner:
+    """Enregistre les commandes sans jamais les lancer."""
+
+    def __init__(self, result: CommandResult | None = None) -> None:
+        self.result = result or CommandResult()
+        self.calls: list[Call] = []
+
+    def run(
+        self, args: Sequence[str], *, cwd: str | None = None, timeout: float | None = None
+    ) -> CommandResult:
+        self.calls.append(Call(list(args), cwd, timeout))
+        return self.result
